@@ -2,22 +2,32 @@ package com.cocoashield.app.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cocoashield.app.R
-import com.cocoashield.app.ui.theme.*
+import com.cocoashield.app.ui.theme.AmberWarning
+import com.cocoashield.app.ui.theme.CardNavy
+import com.cocoashield.app.ui.theme.EmeraldPrimary
+import com.cocoashield.app.ui.theme.TextGray
+import com.cocoashield.app.ui.theme.TextWhite
 
 @Composable
 fun ExecutiveHeader(
@@ -29,63 +39,73 @@ fun ExecutiveHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(CardNavy)
-                    .border(1.5.dp, EmeraldPrimary.copy(alpha = 0.5f), CircleShape),
-                contentAlignment = Alignment.Center
+            Surface(
+                modifier = Modifier.size(42.dp),
+                shape = CircleShape,
+                color = CardNavy
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.logo_cocoashield),
-                    contentDescription = "CocoaShield Logo",
-                    modifier = Modifier.size(34.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(id = R.drawable.logo_cocoashield),
+                        contentDescription = "CocoaShield",
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
 
             Column {
                 Text(
-                    text = "Hola, $farmerName",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextWhite
+                    text = farmerName,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = farmName,
                     fontSize = 12.sp,
-                    color = TextGray
+                    color = TextGray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // Chip de estado de red (En línea vs Modo Local)
-        val statusBg = if (isOnline) EmeraldDark.copy(alpha = 0.2f) else AmberWarning.copy(alpha = 0.2f)
-        val statusBorder = if (isOnline) EmeraldPrimary.copy(alpha = 0.6f) else AmberWarning.copy(alpha = 0.6f)
-        val statusText = if (isOnline) "EN LÍNEA 🟢" else "MODO LOCAL 🟡"
-        val statusTextColor = if (isOnline) EmeraldPrimary else AmberWarning
+        val dotColor = if (isOnline) EmeraldPrimary else AmberWarning
+        val statusText = if (isOnline) "En línea" else "Offline"
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(statusBg)
-                .border(1.dp, statusBorder, RoundedCornerShape(20.dp))
-                .padding(horizontal = 10.dp, vertical = 5.dp)
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = dotColor.copy(alpha = 0.12f)
         ) {
-            Text(
-                text = statusText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = statusTextColor
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = statusText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = dotColor
+                )
+            }
         }
     }
 }

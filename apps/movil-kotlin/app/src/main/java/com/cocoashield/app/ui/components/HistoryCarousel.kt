@@ -1,28 +1,52 @@
 package com.cocoashield.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cocoashield.app.data.local.DiagnosisEntity
-import com.cocoashield.app.ui.theme.*
+import com.cocoashield.app.ui.theme.AmberWarning
+import com.cocoashield.app.ui.theme.CardNavy
+import com.cocoashield.app.ui.theme.DangerRed
+import com.cocoashield.app.ui.theme.EmeraldPrimary
+import com.cocoashield.app.ui.theme.TextGray
+import com.cocoashield.app.ui.theme.TextMuted
+import com.cocoashield.app.ui.theme.TextWhite
+import com.cocoashield.app.ui.theme.VioletPurple
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HistoryCarousel(
@@ -35,54 +59,60 @@ fun HistoryCarousel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Últimos Diagnósticos en Lote",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                text = "Actividad Reciente",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = TextWhite
             )
             Row(
-                modifier = Modifier.clickable { onSeeAllClick() },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSeeAllClick() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Ver todo",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = EmeraldPrimary
                 )
                 Icon(
-                    imageVector = Icons.Default.ChevronRight,
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
                     tint = EmeraldPrimary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
         if (diagnoses.isEmpty()) {
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardNavy.copy(alpha = 0.5f))
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = CardNavy
             ) {
-                Text(
-                    text = "No hay diagnósticos registrados aún",
-                    color = TextGray,
-                    fontSize = 13.sp
-                )
+                Box(
+                    modifier = Modifier.padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Aún no hay escaneos registrados",
+                        color = TextGray,
+                        fontSize = 13.sp
+                    )
+                }
             }
         } else {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(diagnoses, key = { it.id }) { item ->
@@ -109,78 +139,91 @@ private fun DiagnosisCompactCard(
         else -> EmeraldPrimary
     }
 
-    val dateFormat = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault())
+    val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
     val dateString = dateFormat.format(Date(diagnosis.createdAt))
 
-    Box(
+    Surface(
         modifier = Modifier
-            .width(170.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardNavy)
-            .border(1.dp, BorderNavy, RoundedCornerShape(16.dp))
-            .clickable { onClick() }
-            .padding(12.dp)
+            .width(190.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(18.dp),
+        color = CardNavy
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DiagnosisPhoto(
-                photoPath = diagnosis.photoPath,
-                contentDescription = "Foto de ${diagnosis.disease}",
+        Column {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(86.dp)
-                    .clip(RoundedCornerShape(10.dp))
-            )
-
-            // Header de la tarjeta: Badge de severidad y de sincronización
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(104.dp)
             ) {
+                DiagnosisPhoto(
+                    photoPath = diagnosis.photoPath,
+                    contentDescription = "Foto de ${diagnosis.disease}",
+                    modifier = Modifier.fillMaxSize()
+                )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(diseaseColor.copy(alpha = 0.2f))
-                        .border(0.5.dp, diseaseColor.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                            )
+                        )
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.6f)
                 ) {
                     Text(
                         text = "${diagnosis.certainty}%",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = diseaseColor
+                        color = diseaseColor,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
 
-                // Indicador de modo offline o sincronizado
-                Text(
-                    text = if (diagnosis.isSynced) "☁️ Nube" else "💾 Local",
-                    fontSize = 10.sp,
-                    color = if (diagnosis.isSynced) EmeraldPrimary else AmberWarning,
-                    fontWeight = FontWeight.SemiBold
+                Icon(
+                    imageVector = if (diagnosis.isSynced) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
+                    contentDescription = if (diagnosis.isSynced) "Sincronizado" else "Pendiente",
+                    tint = if (diagnosis.isSynced) EmeraldPrimary else AmberWarning,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(16.dp)
                 )
             }
 
-            Text(
-                text = diagnosis.disease,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextWhite,
-                maxLines = 1
-            )
-
-            Text(
-                text = diagnosis.scientificName,
-                fontSize = 11.sp,
-                color = TextGray,
-                maxLines = 1
-            )
-
-            Text(
-                text = dateString,
-                fontSize = 10.sp,
-                color = TextMuted
-            )
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = diagnosis.disease,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = diagnosis.scientificName,
+                    fontSize = 11.sp,
+                    fontStyle = FontStyle.Italic,
+                    color = TextGray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = dateString,
+                    fontSize = 10.sp,
+                    color = TextMuted
+                )
+            }
         }
     }
 }

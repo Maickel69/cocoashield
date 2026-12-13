@@ -20,12 +20,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -215,47 +220,54 @@ fun ScanSourceDialog(
     onSimulate: (String) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = CardNavy),
-            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy)),
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = CardNavy,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Seleccionar Origen de Escaneo",
-                    fontSize = 16.sp,
+                    text = "Nuevo Escaneo",
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextWhite
                 )
 
                 Button(
                     onClick = onCamera,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text(text = "📸 Usar Cámara de Campo (HD)", color = DeepNavy, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = DeepNavy, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "Cámara de Campo", color = DeepNavy, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(
                     onClick = onGallery,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text(text = "🖼️ Seleccionar de Galería", color = TextWhite)
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextWhite, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "Elegir de Galería", color = TextWhite)
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "O simular muestra botánica:",
+                    text = "Simular muestra de prueba:",
                     fontSize = 12.sp,
                     color = TextGray
                 )
@@ -268,30 +280,30 @@ fun ScanSourceDialog(
                         onClick = { onSimulate("Monilia") },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
-                        Text(text = "Monilia", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DeepNavy)
+                        Text(text = "Monilia", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DeepNavy)
                     }
 
                     Button(
                         onClick = { onSimulate("Mazorca Negra") },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
-                        Text(text = "M. Negra", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextWhite)
+                        Text(text = "M. Negra", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextWhite)
                     }
 
                     Button(
                         onClick = { onSimulate("Sano") },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = HealthyGreen),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
-                        Text(text = "Sano", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DeepNavy)
+                        Text(text = "Sano", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DeepNavy)
                     }
                 }
             }

@@ -24,14 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,6 +40,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +48,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,8 +146,7 @@ fun MainScreen(
                 FloatingBottomNav(
                     currentTab = currentTab,
                     onTabSelected = { currentTab = it },
-                    onCenterScanClick = onStartScan,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    onCenterScanClick = onStartScan
                 )
             }
         }
@@ -382,18 +385,18 @@ private fun HistoryTabScreen(
                         else -> EmeraldPrimary
                     }
 
-                    Card(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onItemClick(item) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = CardNavy),
-                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardNavy
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -401,18 +404,18 @@ private fun HistoryTabScreen(
                                 photoPath = item.photoPath,
                                 contentDescription = "Foto de ${item.disease}",
                                 modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                             )
 
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = item.disease,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = TextWhite
                                 )
                                 Text(
@@ -437,9 +440,9 @@ private fun HistoryTabScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(diseaseColor.copy(alpha = 0.2f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(diseaseColor.copy(alpha = 0.16f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text(
                                             text = "${item.certainty}%",
@@ -448,17 +451,17 @@ private fun HistoryTabScreen(
                                             color = diseaseColor
                                         )
                                     }
-                                    Text(
-                                        text = if (item.isSynced) "☁️ Nube" else "💾 Local",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (item.isSynced) EmeraldPrimary else AmberWarning
+                                    Icon(
+                                        imageVector = if (item.isSynced) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
+                                        contentDescription = if (item.isSynced) "Nube" else "Local",
+                                        tint = if (item.isSynced) EmeraldPrimary else AmberWarning,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
 
                                 IconButton(onClick = { onDeleteDiagnosis(item) }) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Eliminar diagnóstico",
                                         tint = TextMuted
                                     )
@@ -560,7 +563,7 @@ private fun AccountTabScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Icon(Icons.Default.Save, contentDescription = null, tint = DeepNavy)
+                    Icon(Icons.Rounded.Save, contentDescription = null, tint = DeepNavy)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Guardar Perfil",
@@ -602,7 +605,7 @@ private fun AccountTabScreen(
             colors = ButtonDefaults.buttonColors(containerColor = BlueAccent),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Icon(Icons.Default.Refresh, contentDescription = null, tint = TextWhite)
+            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = TextWhite)
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = "Buscar Actualizaciones del Sistema", fontWeight = FontWeight.Bold)
         }
@@ -616,55 +619,69 @@ private fun FloatingBottomNav(
     onCenterScanClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(60.dp),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = DeepNavy.copy(alpha = 0.95f)),
-        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = DeepNavy
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BottomNavItem(
-                icon = Icons.Default.Home,
-                label = "Inicio",
-                isSelected = currentTab == AppTab.HOME,
-                onClick = { onTabSelected(AppTab.HOME) }
-            )
-
-            Box(
+        Column {
+            HorizontalDivider(color = BorderNavy.copy(alpha = 0.55f), thickness = 1.dp)
+            Row(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(EmeraldPrimary)
-                    .clickable { onCenterScanClick() },
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.CameraAlt,
-                    contentDescription = "Escanear",
-                    tint = DeepNavy,
-                    modifier = Modifier.size(22.dp)
+                BottomNavItem(
+                    icon = Icons.Rounded.Home,
+                    label = "Inicio",
+                    isSelected = currentTab == AppTab.HOME,
+                    onClick = { onTabSelected(AppTab.HOME) }
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onCenterScanClick() },
+                    shape = RoundedCornerShape(14.dp),
+                    color = EmeraldPrimary
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
+                            contentDescription = "Escanear",
+                            tint = DarkNavy,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Escanear",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkNavy
+                        )
+                    }
+                }
+
+                BottomNavItem(
+                    icon = Icons.Rounded.History,
+                    label = "Historial",
+                    isSelected = currentTab == AppTab.HISTORY,
+                    onClick = { onTabSelected(AppTab.HISTORY) }
+                )
+
+                BottomNavItem(
+                    icon = Icons.Rounded.Person,
+                    label = "Cuenta",
+                    isSelected = currentTab == AppTab.ACCOUNT,
+                    onClick = { onTabSelected(AppTab.ACCOUNT) }
                 )
             }
-
-            BottomNavItem(
-                icon = Icons.Default.History,
-                label = "Historial",
-                isSelected = currentTab == AppTab.HISTORY,
-                onClick = { onTabSelected(AppTab.HISTORY) }
-            )
-
-            BottomNavItem(
-                icon = Icons.Default.Person,
-                label = "Cuenta",
-                isSelected = currentTab == AppTab.ACCOUNT,
-                onClick = { onTabSelected(AppTab.ACCOUNT) }
-            )
         }
     }
 }
