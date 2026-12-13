@@ -97,6 +97,12 @@ object LocalBotanicalClassifier {
     }
 
     fun classifyFromRatios(ratios: BotanicalFeatureRatios): LocalDiagnosisResult {
+        val botanicalSignal = ratios.healthyGreenRatio + ratios.healthyYellowRatio +
+            ratios.witheredBrownRatio + ratios.whiteSporeRatio
+        if (botanicalSignal < 0.08f && ratios.blackRotRatio < 0.14f) {
+            return buildResult("No es cacao", 90)
+        }
+
         var moniliaScore = ratios.whiteSporeRatio * 380f
         if (ratios.whiteSporeRatio > 0.045f) {
             moniliaScore += 45f
@@ -163,6 +169,14 @@ object LocalBotanicalClassifier {
                 treatment = "Paso 1: Corta la rama o brote afectado 25-30 cm por debajo de la deformación.\n" +
                     "Paso 2: Entierra o incinera los restos vegetales fuera del área de cultivo.\n" +
                     "Paso 3: Desinfecta las herramientas con alcohol al 70% y aplica cicatrizante."
+            )
+            "No es cacao" -> LocalDiagnosisResult(
+                disease = "No es cacao",
+                scientificName = "Imagen fuera de dominio botánico",
+                certainty = certainty,
+                severity = "No aplica",
+                treatment = "No se detectó fruto, hoja ni rama de cacao en la fotografía.\n" +
+                    "Enfoca directamente la mazorca o el brote de cacao con buena iluminación y vuelve a escanear."
             )
             else -> LocalDiagnosisResult(
                 disease = "Sano",

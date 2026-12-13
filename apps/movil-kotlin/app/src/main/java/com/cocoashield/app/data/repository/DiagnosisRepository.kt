@@ -62,14 +62,16 @@ class DiagnosisRepository(
         longitude: Double,
         isOnline: Boolean
     ): AnalysisOutcome = withContext(Dispatchers.IO) {
-        val scaledBitmap = scaleForUpload(bitmap, maxDimension = 1024)
+        val displayBitmap = scaleForUpload(bitmap, maxDimension = 1024)
         val photoFile = File(filesDir, "diag_${System.currentTimeMillis()}.jpg")
-        val jpegBytes = ByteArrayOutputStream().use { baos ->
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 78, baos)
-            baos.toByteArray()
-        }
         FileOutputStream(photoFile).use { out ->
-            out.write(jpegBytes)
+            displayBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        }
+
+        val uploadBitmap = scaleForUpload(displayBitmap, maxDimension = 512)
+        val jpegBytes = ByteArrayOutputStream().use { baos ->
+            uploadBitmap.compress(Bitmap.CompressFormat.JPEG, 72, baos)
+            baos.toByteArray()
         }
 
         val dataUri = "data:image/jpeg;base64," + Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
@@ -124,7 +126,7 @@ class DiagnosisRepository(
             }
         }
 
-        val localResult = LocalBotanicalClassifier.analyze(scaledBitmap)
+        val localResult = LocalBotanicalClassifier.analyze(uploadBitmap)
         val localEntity = DiagnosisEntity(
             id = UUID.randomUUID().toString(),
             disease = localResult.disease,

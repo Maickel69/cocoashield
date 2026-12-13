@@ -18,7 +18,7 @@ interface DiagnosisDao {
     @Query("SELECT COUNT(*) FROM diagnosticos")
     fun getTotalCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM diagnosticos WHERE disease != 'Sano'")
+    @Query("SELECT COUNT(*) FROM diagnosticos WHERE disease IN ('Monilia', 'Mazorca Negra', 'Escoba de Bruja')")
     fun getDiseasedCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM diagnosticos WHERE disease = 'Sano'")

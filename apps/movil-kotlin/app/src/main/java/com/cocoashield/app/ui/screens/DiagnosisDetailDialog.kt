@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.cocoashield.app.data.local.DiagnosisEntity
+import com.cocoashield.app.ui.components.DiagnosisPhoto
 import com.cocoashield.app.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -34,6 +35,7 @@ fun DiagnosisDetailDialog(
         "Monilia" -> AmberWarning
         "Mazorca Negra" -> DangerRed
         "Escoba de Bruja" -> VioletPurple
+        "No es cacao" -> TextGray
         else -> EmeraldPrimary
     }
 
@@ -78,6 +80,19 @@ fun DiagnosisDetailDialog(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Foto capturada del diagnóstico
+                DiagnosisPhoto(
+                    photoPath = diagnosis.photoPath,
+                    contentDescription = "Foto de ${diagnosis.disease}",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, BorderNavy, RoundedCornerShape(14.dp))
+                )
 
                 Spacer(modifier = Modifier.height(14.dp))
 

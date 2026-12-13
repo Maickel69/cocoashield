@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cocoashield.app.data.local.DiagnosisEntity
 import com.cocoashield.app.ui.components.AutoUpdateBanner
+import com.cocoashield.app.ui.components.DiagnosisPhoto
 import com.cocoashield.app.ui.components.ExecutiveHeader
 import com.cocoashield.app.ui.components.HistoryCarousel
 import com.cocoashield.app.ui.components.KpiStatsRow
@@ -261,7 +262,7 @@ private fun HistoryTabScreen(
     onItemClick: (DiagnosisEntity) -> Unit
 ) {
     val unsyncedCount = diagnoses.count { !it.isSynced }
-    val filters = listOf("Todos", "Monilia", "Mazorca Negra", "Escoba de Bruja", "Sano")
+    val filters = listOf("Todos", "Monilia", "Mazorca Negra", "Escoba de Bruja", "Sano", "No es cacao")
     var selectedFilter by remember { mutableStateOf("Todos") }
 
     val filteredDiagnoses = remember(diagnoses, selectedFilter) {
@@ -377,6 +378,7 @@ private fun HistoryTabScreen(
                         "Monilia" -> AmberWarning
                         "Mazorca Negra" -> DangerRed
                         "Escoba de Bruja" -> VioletPurple
+                        "No es cacao" -> TextGray
                         else -> EmeraldPrimary
                     }
 
@@ -392,9 +394,17 @@ private fun HistoryTabScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            DiagnosisPhoto(
+                                photoPath = item.photoPath,
+                                contentDescription = "Foto de ${item.disease}",
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)

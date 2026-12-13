@@ -73,4 +73,20 @@ class LocalBotanicalClassifierTest {
         assertEquals("Ninguna", result.severity)
         assertTrue(result.certainty in 72..94)
     }
+
+    @Test
+    fun `non botanical object like laptop classifies as No es cacao`() {
+        val result = LocalBotanicalClassifier.classifyFromRatios(
+            BotanicalFeatureRatios(
+                whiteSporeRatio = 0.01f,
+                blackRotRatio = 0.05f,
+                witheredBrownRatio = 0.01f,
+                healthyGreenRatio = 0.01f,
+                healthyYellowRatio = 0.0f,
+                edgeDensity = 0.25f
+            )
+        )
+        assertEquals("No es cacao", result.disease)
+        assertEquals("No aplica", result.severity)
+    }
 }

@@ -105,6 +105,7 @@ private fun DiagnosisCompactCard(
         "Monilia" -> AmberWarning
         "Mazorca Negra" -> DangerRed
         "Escoba de Bruja" -> VioletPurple
+        "No es cacao" -> TextGray
         else -> EmeraldPrimary
     }
 
@@ -121,6 +122,15 @@ private fun DiagnosisCompactCard(
             .padding(12.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DiagnosisPhoto(
+                photoPath = diagnosis.photoPath,
+                contentDescription = "Foto de ${diagnosis.disease}",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(86.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+
             // Header de la tarjeta: Badge de severidad y de sincronización
             Row(
                 modifier = Modifier.fillMaxWidth(),
