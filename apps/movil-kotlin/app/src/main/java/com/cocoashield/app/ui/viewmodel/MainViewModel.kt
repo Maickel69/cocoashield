@@ -37,6 +37,7 @@ private data class LocalViewState(
     val isOnline: Boolean = false,
     val isAnalyzing: Boolean = false,
     val isSyncing: Boolean = false,
+    val isRefreshing: Boolean = false,
     val snackbarMessage: String? = null
 )
 
@@ -86,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isOnline = local.isOnline,
             isAnalyzing = local.isAnalyzing,
             isSyncing = local.isSyncing,
+            isRefreshing = local.isRefreshing,
             totalScans = db.total,
             diseasedScans = db.diseased,
             healthyScans = db.healthy,
@@ -274,9 +276,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkForAppUpdates(isManual: Boolean = false) {
+    fun onAppResumed() {
+        if (localState.value.isOnline) {
+            checkForAppUpdates(isManual = false, force = false)
+            viewModelScope.launch {
+                repository.syncPendingCases()
+            }
+        }
+    }
+
+    fun refreshAll() {
+        if (localState.value.isRefreshing) return
         viewModelScope.launch {
-            val update = updateManager.checkForUpdates(autoDownloadInBackground = true)
+            localState.update { it.copy(isRefreshing = true) }
+            val synced = repository.syncPendingCases()
+            repository.fetchRemoteCases()
+            updateManager.checkForUpdates(autoDownloadInBackground = true, force = true)
+            localState.update {
+                it.copy(
+                    isRefreshing = false,
+                    snackbarMessage = if (synced > 0) {
+                        "Actualizado • $synced casos sincronizados"
+                    } else {
+                        "Datos actualizados"
+                    }
+                )
+            }
+        }
+    }
+
+    fun checkForAppUpdates(isManual: Boolean = false, force: Boolean = isManual) {
+        viewModelScope.launch {
+            val update = updateManager.checkForUpdates(
+                autoDownloadInBackground = true,
+                force = force
+            )
             if (isManual && update == null) {
                 localState.update {
                     it.copy(snackbarMessage = "CocoaShield AI está actualizado a la última versión")

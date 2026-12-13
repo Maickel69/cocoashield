@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "1.2.0",
-  "apkUrl": "https://github.com/Maickel69/cocoashield/releases/download/v1.2.0/cocoashield-v1.2.0.apk",
+  "versionCode": 6,
+  "versionName": "1.2.1",
+  "apkUrl": "https://github.com/Maickel69/cocoashield/releases/download/v1.2.1/cocoashield-v1.2.1.apk",
   "releaseNotes": "CocoaShield AI v1.1.0 — Arquitectura MVVM, IA híbrida nube/offline, cámara HD, GPS real y auto-actualización en segundo plano.",
   "mandatory": false,
   "publishedAt": "2026-12-13T09:55:00Z"

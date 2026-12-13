@@ -46,10 +46,20 @@ class AppUpdateManager(
 
     private val _state = MutableStateFlow(UpdateUiState())
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
+    private var lastCheckTimeMs: Long = 0L
 
-    suspend fun checkForUpdates(autoDownloadInBackground: Boolean = true): AppVersionInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdates(
+        autoDownloadInBackground: Boolean = true,
+        force: Boolean = false
+    ): AppVersionInfo? = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCheckTimeMs < 45_000L) {
+            return@withContext _state.value.versionInfo
+        }
+        lastCheckTimeMs = now
+
         try {
-            val remote = api.checkLatestVersion()
+            val remote = fetchLatestVersionReliable() ?: return@withContext null
             val currentCode = BuildConfig.VERSION_CODE
             if (remote.versionCode > currentCode && remote.apkUrl.isNotBlank()) {
                 val cachedApk = File(File(context.cacheDir, "updates"), "cocoashield-v${remote.versionName}.apk")
@@ -90,6 +100,17 @@ class AppUpdateManager(
         } catch (_: Exception) {
             null
         }
+    }
+
+    private suspend fun fetchLatestVersionReliable(): AppVersionInfo? {
+        runCatching {
+            val release = api.getLatestRelease()
+            val versionAsset = release.assets.firstOrNull { it.name == "version.json" }
+            if (versionAsset != null && versionAsset.browserDownloadUrl.isNotBlank()) {
+                return api.fetchVersionJsonByUrl(versionAsset.browserDownloadUrl)
+            }
+        }
+        return runCatching { api.checkLatestVersion() }.getOrNull()
     }
 
     fun startBackgroundDownload(versionInfo: AppVersionInfo) {

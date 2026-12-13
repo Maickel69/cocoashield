@@ -1,6 +1,7 @@
 package com.cocoashield.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -37,16 +38,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.cocoashield.app.data.local.DiagnosisEntity
 import com.cocoashield.app.ui.screens.MainScreen
 import com.cocoashield.app.ui.theme.AmberWarning
-import com.cocoashield.app.ui.theme.BorderNavy
 import com.cocoashield.app.ui.theme.CardNavy
 import com.cocoashield.app.ui.theme.CocoaShieldTheme
 import com.cocoashield.app.ui.theme.DangerRed
@@ -58,6 +58,7 @@ import com.cocoashield.app.ui.theme.TextWhite
 import com.cocoashield.app.ui.viewmodel.MainViewModel
 import com.cocoashield.app.utils.LocationHelper
 import java.io.File
+import java.util.Locale
 import kotlin.math.max
 
 class MainActivity : ComponentActivity() {
@@ -115,7 +116,9 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     onStartScan = { showScanSourceDialog.value = true },
                     onSyncNow = viewModel::triggerManualSync,
+                    onRefresh = viewModel::refreshAll,
                     onDeleteDiagnosis = viewModel::deleteDiagnosis,
+                    onShareDiagnosis = ::shareDiagnosis,
                     onUpdateProfile = viewModel::updateProfile,
                     onUpdateClick = viewModel::triggerAppUpdate,
                     onMinimizeUpdate = viewModel::minimizeUpdateDialog,
@@ -144,6 +147,42 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.onAppResumed()
+    }
+
+    private fun shareDiagnosis(diagnosis: DiagnosisEntity) {
+        val reportText = buildString {
+            appendLine("🍫 *Reporte Fitosanitario CocoaShield AI*")
+            appendLine("• Diagnóstico: ${diagnosis.disease} (${diagnosis.certainty}%)")
+            appendLine("• Patógeno: ${diagnosis.scientificName}")
+            appendLine("• Severidad: ${diagnosis.severity}")
+            appendLine("• Finca: ${diagnosis.farmName}")
+            appendLine("• Técnico: ${diagnosis.farmerName}")
+            appendLine("• GPS: ${String.format(Locale.US, "%.4f, %.4f", diagnosis.latitude, diagnosis.longitude)}")
+            if (diagnosis.treatment.isNotBlank()) {
+                appendLine()
+                appendLine("📋 Protocolo recomendado:")
+                appendLine(diagnosis.treatment)
+            }
+        }
+
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            putExtra(Intent.EXTRA_TEXT, reportText)
+            val photoFile = File(diagnosis.photoPath)
+            if (diagnosis.photoPath.startsWith("/") && photoFile.exists()) {
+                val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", photoFile)
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                type = "text/plain"
+            }
+        }
+        startActivity(Intent.createChooser(shareIntent, "Compartir reporte fitosanitario"))
     }
 
     private fun requestLocationPermissionIfNeeded() {

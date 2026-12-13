@@ -1,5 +1,10 @@
 package com.cocoashield.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,10 +26,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -33,11 +39,13 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -50,19 +58,21 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material.icons.Icons
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,12 +104,15 @@ enum class AppTab {
     HOME, HISTORY, ACCOUNT
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     uiState: MainUiState,
     onStartScan: () -> Unit,
     onSyncNow: () -> Unit,
+    onRefresh: () -> Unit,
     onDeleteDiagnosis: (DiagnosisEntity) -> Unit,
+    onShareDiagnosis: (DiagnosisEntity) -> Unit,
     onUpdateProfile: (String, String, String) -> Unit,
     onUpdateClick: () -> Unit,
     onMinimizeUpdate: () -> Unit,
@@ -112,6 +125,7 @@ fun MainScreen(
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var selectedDiagnosis by remember { mutableStateOf<DiagnosisEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -145,8 +159,14 @@ fun MainScreen(
                 )
                 FloatingBottomNav(
                     currentTab = currentTab,
-                    onTabSelected = { currentTab = it },
-                    onCenterScanClick = onStartScan
+                    onTabSelected = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentTab = it
+                    },
+                    onCenterScanClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onStartScan()
+                    }
                 )
             }
         }
@@ -163,54 +183,88 @@ fun MainScreen(
                     isOnline = uiState.isOnline
                 )
 
-                when (currentTab) {
-                    AppTab.HOME -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            contentPadding = PaddingValues(bottom = 20.dp)
-                        ) {
-                            item {
-                                KpiStatsRow(
-                                    totalScans = uiState.totalScans,
-                                    diseasedScans = uiState.diseasedScans,
-                                    healthyScans = uiState.healthyScans
-                                )
-                            }
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
+                    },
+                    label = "tabTransition"
+                ) { tab ->
+                    when (tab) {
+                        AppTab.HOME -> {
+                            PullToRefreshBox(
+                                isRefreshing = uiState.isRefreshing,
+                                onRefresh = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onRefresh()
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    contentPadding = PaddingValues(bottom = 20.dp)
+                                ) {
+                                    item {
+                                        KpiStatsRow(
+                                            totalScans = uiState.totalScans,
+                                            diseasedScans = uiState.diseasedScans,
+                                            healthyScans = uiState.healthyScans
+                                        )
+                                    }
 
-                            item {
-                                ScannerCard(onScanClick = onStartScan)
-                            }
+                                    item {
+                                        ScannerCard(
+                                            onScanClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onStartScan()
+                                            }
+                                        )
+                                    }
 
-                            item {
-                                HistoryCarousel(
-                                    diagnoses = uiState.recentDiagnoses,
-                                    onItemClick = { selectedDiagnosis = it },
-                                    onSeeAllClick = { currentTab = AppTab.HISTORY }
+                                    item {
+                                        HistoryCarousel(
+                                            diagnoses = uiState.recentDiagnoses,
+                                            onItemClick = { selectedDiagnosis = it },
+                                            onSeeAllClick = { currentTab = AppTab.HISTORY }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        AppTab.HISTORY -> {
+                            PullToRefreshBox(
+                                isRefreshing = uiState.isRefreshing,
+                                onRefresh = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onRefresh()
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                HistoryTabScreen(
+                                    diagnoses = uiState.allDiagnoses,
+                                    isSyncing = uiState.isSyncing,
+                                    onSyncNow = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onSyncNow()
+                                    },
+                                    onDeleteDiagnosis = onDeleteDiagnosis,
+                                    onItemClick = { selectedDiagnosis = it }
                                 )
                             }
                         }
-                    }
 
-                    AppTab.HISTORY -> {
-                        HistoryTabScreen(
-                            diagnoses = uiState.allDiagnoses,
-                            isSyncing = uiState.isSyncing,
-                            onSyncNow = onSyncNow,
-                            onDeleteDiagnosis = onDeleteDiagnosis,
-                            onItemClick = { selectedDiagnosis = it }
-                        )
-                    }
-
-                    AppTab.ACCOUNT -> {
-                        AccountTabScreen(
-                            farmerName = uiState.farmerName,
-                            farmName = uiState.farmName,
-                            region = uiState.region,
-                            totalLocalRecords = uiState.allDiagnoses.size,
-                            onSaveProfile = onUpdateProfile,
-                            onCheckUpdate = onCheckUpdateManual
-                        )
+                        AppTab.ACCOUNT -> {
+                            AccountTabScreen(
+                                farmerName = uiState.farmerName,
+                                farmName = uiState.farmName,
+                                region = uiState.region,
+                                totalLocalRecords = uiState.allDiagnoses.size,
+                                onSaveProfile = onUpdateProfile,
+                                onCheckUpdate = onCheckUpdateManual
+                            )
+                        }
                     }
                 }
             }
@@ -252,6 +306,7 @@ fun MainScreen(
 
     DiagnosisDetailDialog(
         diagnosis = selectedDiagnosis,
+        onShare = onShareDiagnosis,
         onDismiss = { selectedDiagnosis = null }
     )
 }
@@ -267,10 +322,19 @@ private fun HistoryTabScreen(
     val unsyncedCount = diagnoses.count { !it.isSynced }
     val filters = listOf("Todos", "Monilia", "Mazorca Negra", "Escoba de Bruja", "Sano", "No es cacao")
     var selectedFilter by remember { mutableStateOf("Todos") }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val filteredDiagnoses = remember(diagnoses, selectedFilter) {
-        if (selectedFilter == "Todos") diagnoses
-        else diagnoses.filter { it.disease == selectedFilter }
+    val filteredDiagnoses = remember(diagnoses, selectedFilter, searchQuery) {
+        diagnoses.filter { item ->
+            val matchesFilter = selectedFilter == "Todos" || item.disease == selectedFilter
+            val q = searchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                item.disease.contains(q, ignoreCase = true) ||
+                item.scientificName.contains(q, ignoreCase = true) ||
+                item.farmName.contains(q, ignoreCase = true) ||
+                item.farmerName.contains(q, ignoreCase = true)
+            matchesFilter && matchesQuery
+        }
     }
 
     Column(
@@ -325,6 +389,33 @@ private fun HistoryTabScreen(
             }
         }
 
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Buscar por enfermedad, finca o técnico...", fontSize = 13.sp, color = TextMuted) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextGray) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Limpiar", tint = TextGray)
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TextWhite,
+                unfocusedTextColor = TextWhite,
+                focusedBorderColor = EmeraldPrimary,
+                unfocusedBorderColor = BorderNavy,
+                focusedContainerColor = CardNavy,
+                unfocusedContainerColor = CardNavy
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -363,7 +454,7 @@ private fun HistoryTabScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No hay registros para el filtro seleccionado.",
+                    text = "No hay registros para tu búsqueda.",
                     color = TextGray,
                     fontSize = 13.sp
                 )
@@ -513,9 +604,8 @@ private fun AccountTabScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = CardNavy),
-            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CardNavy)
         ) {
             Column(
                 modifier = Modifier
@@ -561,7 +651,7 @@ private fun AccountTabScreen(
                     onClick = { onSaveProfile(editFarmer, editFarm, editRegion) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.Save, contentDescription = null, tint = DeepNavy)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -576,9 +666,8 @@ private fun AccountTabScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = CardNavy),
-            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CardNavy)
         ) {
             Column(
                 modifier = Modifier

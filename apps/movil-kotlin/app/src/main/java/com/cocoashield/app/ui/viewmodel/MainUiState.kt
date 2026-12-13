@@ -10,6 +10,7 @@ data class MainUiState(
     val isOnline: Boolean = false,
     val isAnalyzing: Boolean = false,
     val isSyncing: Boolean = false,
+    val isRefreshing: Boolean = false,
     val totalScans: Int = 0,
     val diseasedScans: Int = 0,
     val healthyScans: Int = 0,
