@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cocoashield.app.BuildConfig
 import com.cocoashield.app.data.local.DiagnosisEntity
 import com.cocoashield.app.ui.components.AutoUpdateBanner
 import com.cocoashield.app.ui.components.DiagnosisPhoto
@@ -118,7 +119,6 @@ fun MainScreen(
     onMinimizeUpdate: () -> Unit,
     onCancelUpdate: () -> Unit,
     onExpandUpdate: () -> Unit,
-    onCheckUpdateManual: () -> Unit,
     onSnackbarShown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -260,9 +260,7 @@ fun MainScreen(
                                 farmerName = uiState.farmerName,
                                 farmName = uiState.farmName,
                                 region = uiState.region,
-                                totalLocalRecords = uiState.allDiagnoses.size,
-                                onSaveProfile = onUpdateProfile,
-                                onCheckUpdate = onCheckUpdateManual
+                                onSaveProfile = onUpdateProfile
                             )
                         }
                     }
@@ -571,9 +569,7 @@ private fun AccountTabScreen(
     farmerName: String,
     farmName: String,
     region: String,
-    totalLocalRecords: Int,
-    onSaveProfile: (String, String, String) -> Unit,
-    onCheckUpdate: () -> Unit
+    onSaveProfile: (String, String, String) -> Unit
 ) {
     var editFarmer by remember(farmerName) { mutableStateOf(farmerName) }
     var editFarm by remember(farmName) { mutableStateOf(farmName) }
@@ -664,40 +660,12 @@ private fun AccountTabScreen(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = CardNavy)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Base de Datos: Room SQLite ($totalLocalRecords registros persistidos)",
-                    color = EmeraldPrimary,
-                    fontSize = 12.sp
-                )
-                Text(
-                    text = "Motor de IA: Híbrido (Gemini Vision Cloud + Clasificador Botánico HSV Offline)",
-                    color = TextGray,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        Button(
-            onClick = onCheckUpdate,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = BlueAccent),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = TextWhite)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "Buscar Actualizaciones del Sistema", fontWeight = FontWeight.Bold)
-        }
+        Text(
+            text = "CocoaShield AI • v${BuildConfig.VERSION_NAME} (Actualizaciones automáticas activas)",
+            fontSize = 11.sp,
+            color = TextMuted,
+            modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 

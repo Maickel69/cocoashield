@@ -1,12 +1,14 @@
 package com.cocoashield.app
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -46,18 +48,15 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.cocoashield.app.data.local.DiagnosisEntity
 import com.cocoashield.app.ui.screens.MainScreen
-import com.cocoashield.app.ui.theme.AmberWarning
 import com.cocoashield.app.ui.theme.CardNavy
 import com.cocoashield.app.ui.theme.CocoaShieldTheme
-import com.cocoashield.app.ui.theme.DangerRed
 import com.cocoashield.app.ui.theme.DeepNavy
 import com.cocoashield.app.ui.theme.EmeraldPrimary
-import com.cocoashield.app.ui.theme.HealthyGreen
-import com.cocoashield.app.ui.theme.TextGray
 import com.cocoashield.app.ui.theme.TextWhite
 import com.cocoashield.app.ui.viewmodel.MainViewModel
 import com.cocoashield.app.utils.LocationHelper
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.max
 
@@ -124,7 +123,6 @@ class MainActivity : ComponentActivity() {
                     onMinimizeUpdate = viewModel::minimizeUpdateDialog,
                     onCancelUpdate = viewModel::cancelUpdateDownload,
                     onExpandUpdate = viewModel::showUpdateDialog,
-                    onCheckUpdateManual = { viewModel.checkForAppUpdates(isManual = true) },
                     onSnackbarShown = viewModel::clearSnackbar
                 )
 
@@ -138,10 +136,6 @@ class MainActivity : ComponentActivity() {
                         onGallery = {
                             showScanSourceDialog.value = false
                             pickImageLauncher.launch("image/*")
-                        },
-                        onSimulate = { diseaseType ->
-                            showScanSourceDialog.value = false
-                            viewModel.simulateFieldDiagnosis(diseaseType)
                         }
                     )
                 }
@@ -172,17 +166,36 @@ class MainActivity : ComponentActivity() {
 
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             putExtra(Intent.EXTRA_TEXT, reportText)
-            val photoFile = File(diagnosis.photoPath)
-            if (diagnosis.photoPath.startsWith("/") && photoFile.exists()) {
-                val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", photoFile)
+            val shareUri = resolveShareableImageUri(diagnosis.photoPath)
+            if (shareUri != null) {
                 type = "image/jpeg"
-                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                clipData = ClipData.newRawUri("", shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
                 type = "text/plain"
             }
         }
         startActivity(Intent.createChooser(shareIntent, "Compartir reporte fitosanitario"))
+    }
+
+    private fun resolveShareableImageUri(photoPath: String): Uri? {
+        val file = File(photoPath)
+        if (photoPath.startsWith("/") && file.exists()) {
+            return FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+        }
+        if (photoPath.startsWith("data:image/")) {
+            val commaIdx = photoPath.indexOf(',')
+            if (commaIdx != -1 && commaIdx + 1 < photoPath.length) {
+                return runCatching {
+                    val bytes = Base64.decode(photoPath.substring(commaIdx + 1), Base64.DEFAULT)
+                    val tempFile = File(cacheDir, "shared_diagnosis.jpg")
+                    FileOutputStream(tempFile).use { it.write(bytes) }
+                    FileProvider.getUriForFile(this, "${packageName}.fileprovider", tempFile)
+                }.getOrNull()
+            }
+        }
+        return null
     }
 
     private fun requestLocationPermissionIfNeeded() {
@@ -255,8 +268,7 @@ class MainActivity : ComponentActivity() {
 fun ScanSourceDialog(
     onDismiss: () -> Unit,
     onCamera: () -> Unit,
-    onGallery: () -> Unit,
-    onSimulate: (String) -> Unit
+    onGallery: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -302,48 +314,6 @@ fun ScanSourceDialog(
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextWhite, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(text = "Elegir de Galería", color = TextWhite)
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Simular muestra de prueba:",
-                    fontSize = 12.sp,
-                    color = TextGray
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onSimulate("Monilia") },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                    ) {
-                        Text(text = "Monilia", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DeepNavy)
-                    }
-
-                    Button(
-                        onClick = { onSimulate("Mazorca Negra") },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                    ) {
-                        Text(text = "M. Negra", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextWhite)
-                    }
-
-                    Button(
-                        onClick = { onSimulate("Sano") },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = HealthyGreen),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                    ) {
-                        Text(text = "Sano", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DeepNavy)
-                    }
                 }
             }
         }

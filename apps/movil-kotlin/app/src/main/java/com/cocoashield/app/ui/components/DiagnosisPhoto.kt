@@ -1,11 +1,12 @@
 package com.cocoashield.app.ui.components
 
+import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,6 +32,14 @@ fun DiagnosisPhoto(
                 if (file.exists()) file else null
             }
             photoPath.startsWith("http://") || photoPath.startsWith("https://") -> photoPath
+            photoPath.startsWith("data:image/") -> {
+                val commaIdx = photoPath.indexOf(',')
+                if (commaIdx != -1 && commaIdx + 1 < photoPath.length) {
+                    runCatching {
+                        Base64.decode(photoPath.substring(commaIdx + 1), Base64.DEFAULT)
+                    }.getOrNull()
+                } else null
+            }
             else -> null
         }
     }
@@ -48,10 +57,10 @@ fun DiagnosisPhoto(
             )
         } else {
             Icon(
-                imageVector = Icons.Default.Eco,
+                imageVector = Icons.Rounded.Eco,
                 contentDescription = contentDescription,
-                tint = EmeraldPrimary.copy(alpha = 0.45f),
-                modifier = Modifier.size(32.dp)
+                tint = EmeraldPrimary.copy(alpha = 0.4f),
+                modifier = Modifier.size(30.dp)
             )
         }
     }
