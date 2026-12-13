@@ -1,10 +1,18 @@
 # 🍫 CocoaShield — Monorepo
 
+[![Descargar APK Android](https://img.shields.io/badge/Descargar%20APK-Android%20%C3%9Altima%20Versi%C3%B3n-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Maickel69/cocoashield/releases/latest/download/app-release.apk)
+[![GitHub Release](https://img.shields.io/github/v/release/Maickel69/cocoashield?style=for-the-badge&label=Release&color=10B981)](https://github.com/Maickel69/cocoashield/releases/latest)
 [![Vercel Dashboard](https://img.shields.io/badge/Vercel-Dashboard%20Live-11CAA0?style=for-the-badge&logo=vercel&logoColor=white)](https://cocoashield-dashboard.vercel.app)
 [![Vercel Movil](https://img.shields.io/badge/Vercel-App%20M%C3%B3vil%20Live-10B981?style=for-the-badge&logo=vercel&logoColor=white)](https://movil-chi.vercel.app)
 [![Render Backend](https://img.shields.io/badge/Render-API%20REST-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://cocoashield-backend.onrender.com/api/cases)
 [![Render AI](https://img.shields.io/badge/Render-AI%20Inference-8B5CF6?style=for-the-badge&logo=render&logoColor=white)](https://cocoashield-ai-service.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
+
+> ### 📱 Descarga Directa — App Android Nativa (`CocoaShield AI`)
+>
+> **[⬇️ DESCARGAR APK (Última Versión Firmada)](https://github.com/Maickel69/cocoashield/releases/latest/download/app-release.apk)** · [Ver notas de versión](https://github.com/Maickel69/cocoashield/releases/latest)
+>
+> * Incluye diagnóstico híbrido (Gemini Vision en la nube + clasificador botánico offline), cámara HD, GPS real, base de datos local SQLite (Room) y **actualizaciones automáticas en segundo plano** sin salir de la app.
 
 **CocoaShield** es una plataforma integral de **Vigilancia Epidemiológica Fitosanitaria e Inteligencia Artificial** diseñada para la detección temprana, geolocalización y prescripción agronómica de enfermedades en el cultivo de cacao amazónico (*Theobroma cacao L.*).
 
@@ -20,6 +28,7 @@ El sistema diagnostica con alta precisión las tres patologías de mayor impacto
 
 | Componente | Rol | Tecnología | Enlace en Producción |
 | :--- | :--- | :--- | :--- |
+| **App Móvil Nativa (APK)** | Diagnóstico de campo, GPS y auto-update | Kotlin, Jetpack Compose, Room, CameraX | [Descargar última APK](https://github.com/Maickel69/cocoashield/releases/latest/download/app-release.apk) |
 | **Dashboard Central** | Panel de Control GIS y Epidemiología | React 18, Vite, Leaflet, Recharts | [cocoashield-dashboard.vercel.app](https://cocoashield-dashboard.vercel.app) |
 | **App Móvil de Campo** | Diagnóstico en tiempo real y offline | React 19, Vite, Capacitor, PWA | [movil-chi.vercel.app](https://movil-chi.vercel.app) |
 | **API Backend** | Gestión de Casos, GPS y Eventos SSE | Node.js, Express, Base de Datos | [cocoashield-backend.onrender.com](https://cocoashield-backend.onrender.com/api/cases) |
