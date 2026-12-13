@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import java.util.concurrent.TimeUnit
 
 data class AppVersionInfo(
@@ -17,20 +18,23 @@ data class AppVersionInfo(
 )
 
 interface UpdateApi {
-    @GET("Maickel69/cocoashield/master/apps/movil-kotlin/version.json")
+    @Headers("Cache-Control: no-cache")
+    @GET("Maickel69/cocoashield/releases/latest/download/version.json")
     suspend fun checkLatestVersion(): AppVersionInfo
 
     companion object {
-        private const val RAW_GITHUB_BASE = "https://raw.githubusercontent.com/"
+        private const val GITHUB_BASE = "https://github.com/"
 
         fun create(): UpdateApi {
             val client = OkHttpClient.Builder()
+                .followRedirects(true)
+                .followSslRedirects(true)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build()
 
             return Retrofit.Builder()
-                .baseUrl(RAW_GITHUB_BASE)
+                .baseUrl(GITHUB_BASE)
                 .client(client)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()

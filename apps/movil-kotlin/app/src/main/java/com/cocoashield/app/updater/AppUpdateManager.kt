@@ -9,109 +9,214 @@ import androidx.core.content.FileProvider
 import com.cocoashield.app.BuildConfig
 import com.cocoashield.app.data.remote.AppVersionInfo
 import com.cocoashield.app.data.remote.UpdateApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
+
+data class UpdateUiState(
+    val versionInfo: AppVersionInfo? = null,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val isReadyToInstall: Boolean = false,
+    val isDialogVisible: Boolean = false
+)
 
 class AppUpdateManager(
     private val context: Context,
     private val api: UpdateApi = UpdateApi.create()
 ) {
-    private val _updateState = MutableStateFlow<AppVersionInfo?>(null)
-    val updateState: StateFlow<AppVersionInfo?> = _updateState
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+    private var downloadedApkFile: File? = null
 
-    private val _isDownloading = MutableStateFlow(false)
-    val isDownloading: StateFlow<Boolean> = _isDownloading
+    private val _state = MutableStateFlow(UpdateUiState())
+    val state: StateFlow<UpdateUiState> = _state.asStateFlow()
 
-    private val _downloadProgress = MutableStateFlow(0f)
-    val downloadProgress: StateFlow<Float> = _downloadProgress
-
-    suspend fun checkForUpdates(): AppVersionInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdates(autoDownloadInBackground: Boolean = true): AppVersionInfo? = withContext(Dispatchers.IO) {
         try {
             val remote = api.checkLatestVersion()
             val currentCode = BuildConfig.VERSION_CODE
-            if (remote.versionCode > currentCode) {
-                _updateState.value = remote
+            if (remote.versionCode > currentCode && remote.apkUrl.isNotBlank()) {
+                val cachedApk = File(File(context.cacheDir, "updates"), "cocoashield-v${remote.versionName}.apk")
+                if (cachedApk.exists() && cachedApk.length() > 1_000_000L) {
+                    downloadedApkFile = cachedApk
+                    _state.update {
+                        UpdateUiState(
+                            versionInfo = remote,
+                            isDownloading = false,
+                            downloadProgress = 1f,
+                            downloadedBytes = cachedApk.length(),
+                            totalBytes = cachedApk.length(),
+                            isReadyToInstall = true,
+                            isDialogVisible = true
+                        )
+                    }
+                    return@withContext remote
+                }
+
+                _state.update {
+                    UpdateUiState(
+                        versionInfo = remote,
+                        isDownloading = false,
+                        downloadProgress = 0f,
+                        isReadyToInstall = false,
+                        isDialogVisible = true
+                    )
+                }
+
+                if (autoDownloadInBackground) {
+                    startBackgroundDownload(remote)
+                }
                 remote
             } else {
-                _updateState.value = null
+                _state.value = UpdateUiState()
                 null
             }
-        } catch (e: Exception) {
-            _updateState.value = null
+        } catch (_: Exception) {
             null
         }
     }
 
-    suspend fun downloadAndInstallApk(versionInfo: AppVersionInfo) = withContext(Dispatchers.IO) {
-        try {
-            _isDownloading.value = true
-            _downloadProgress.value = 0.05f
+    fun startBackgroundDownload(versionInfo: AppVersionInfo) {
+        if (_state.value.isDownloading) return
+        val existing = downloadedApkFile
+        if (_state.value.isReadyToInstall && existing != null && existing.exists()) {
+            installApk(existing)
+            return
+        }
 
-            val client = OkHttpClient()
+        downloadJob?.cancel()
+        downloadJob = scope.launch {
+            downloadApkInternal(versionInfo)
+        }
+    }
+
+    private suspend fun downloadApkInternal(versionInfo: AppVersionInfo) {
+        try {
+            _state.update {
+                it.copy(
+                    versionInfo = versionInfo,
+                    isDownloading = true,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = 0L,
+                    isReadyToInstall = false
+                )
+            }
+
+            val client = OkHttpClient.Builder()
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(120, TimeUnit.SECONDS)
+                .build()
+
             val request = Request.Builder().url(versionInfo.apkUrl).build()
             val response = client.newCall(request).execute()
 
             if (!response.isSuccessful) {
-                _isDownloading.value = false
-                return@withContext
+                _state.update { it.copy(isDownloading = false) }
+                return
             }
 
             val body = response.body ?: run {
-                _isDownloading.value = false
-                return@withContext
+                _state.update { it.copy(isDownloading = false) }
+                return
             }
 
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(updatesDir, "cocoashield-v${versionInfo.versionName}.apk")
+            val tempFile = File(updatesDir, "cocoashield-v${versionInfo.versionName}.apk.tmp")
+            val finalFile = File(updatesDir, "cocoashield-v${versionInfo.versionName}.apk")
 
-            val totalBytes = body.contentLength()
+            val totalBytes = body.contentLength().coerceAtLeast(0L)
             var bytesReadTotal = 0L
 
             body.byteStream().use { input ->
-                FileOutputStream(apkFile).use { output ->
-                    val buffer = ByteArray(8192)
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(16 * 1024)
                     var bytesRead: Int
+                    var lastEmitTime = 0L
                     while (input.read(buffer).also { bytesRead = it } != -1) {
                         output.write(buffer, 0, bytesRead)
                         bytesReadTotal += bytesRead
-                        if (totalBytes > 0) {
-                            _downloadProgress.value = (bytesReadTotal.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitTime >= 120L || (totalBytes > 0 && bytesReadTotal >= totalBytes)) {
+                            lastEmitTime = now
+                            val progress = if (totalBytes > 0) {
+                                (bytesReadTotal.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            _state.update {
+                                it.copy(
+                                    downloadProgress = progress,
+                                    downloadedBytes = bytesReadTotal,
+                                    totalBytes = totalBytes
+                                )
+                            }
                         }
                     }
                     output.flush()
                 }
             }
 
-            _isDownloading.value = false
-            _downloadProgress.value = 1f
+            if (finalFile.exists()) finalFile.delete()
+            tempFile.renameTo(finalFile)
+            downloadedApkFile = finalFile
 
-            // Lanzar instalador nativo de Android preservando base de datos Room
-            withContext(Dispatchers.Main) {
-                installApk(apkFile)
+            val finalSize = finalFile.length()
+            _state.update {
+                it.copy(
+                    isDownloading = false,
+                    downloadProgress = 1f,
+                    downloadedBytes = finalSize,
+                    totalBytes = if (totalBytes > 0) totalBytes else finalSize,
+                    isReadyToInstall = true
+                )
             }
-        } catch (e: Exception) {
-            _isDownloading.value = false
+
+            withContext(Dispatchers.Main) {
+                installApk(finalFile)
+            }
+        } catch (_: CancellationException) {
+            _state.update { it.copy(isDownloading = false, downloadProgress = 0f) }
+        } catch (_: Exception) {
+            _state.update { it.copy(isDownloading = false) }
+        }
+    }
+
+    fun installReadyApk() {
+        val file = downloadedApkFile ?: return
+        if (file.exists()) {
+            installApk(file)
         }
     }
 
     private fun installApk(file: File) {
         if (!file.exists()) return
 
-        // Verificar si se necesita permiso de instalación en Android 8.0+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!context.packageManager.canRequestPackageInstalls()) {
-                val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(settingsIntent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            context.startActivity(settingsIntent)
+            return
         }
 
         val apkUri: Uri = FileProvider.getUriForFile(
@@ -128,7 +233,21 @@ class AppUpdateManager(
         context.startActivity(installIntent)
     }
 
-    fun dismissUpdate() {
-        _updateState.value = null
+    fun minimizeDialog() {
+        _state.update { it.copy(isDialogVisible = false) }
+    }
+
+    fun showDialog() {
+        _state.update { it.copy(isDialogVisible = true) }
+    }
+
+    fun cancelDownloadAndDismiss() {
+        downloadJob?.cancel()
+        _state.update {
+            it.copy(
+                isDownloading = false,
+                isDialogVisible = false
+            )
+        }
     }
 }

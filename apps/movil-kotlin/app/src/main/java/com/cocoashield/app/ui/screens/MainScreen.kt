@@ -1,31 +1,89 @@
 package com.cocoashield.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cocoashield.app.data.local.DiagnosisEntity
-import com.cocoashield.app.data.remote.AppVersionInfo
-import com.cocoashield.app.ui.components.*
-import com.cocoashield.app.ui.theme.*
+import com.cocoashield.app.ui.components.AutoUpdateBanner
+import com.cocoashield.app.ui.components.ExecutiveHeader
+import com.cocoashield.app.ui.components.HistoryCarousel
+import com.cocoashield.app.ui.components.KpiStatsRow
+import com.cocoashield.app.ui.components.ScannerCard
+import com.cocoashield.app.ui.theme.AmberWarning
+import com.cocoashield.app.ui.theme.BlueAccent
+import com.cocoashield.app.ui.theme.BorderNavy
+import com.cocoashield.app.ui.theme.CardNavy
+import com.cocoashield.app.ui.theme.DangerRed
+import com.cocoashield.app.ui.theme.DarkNavy
+import com.cocoashield.app.ui.theme.DeepNavy
+import com.cocoashield.app.ui.theme.EmeraldPrimary
+import com.cocoashield.app.ui.theme.TextGray
+import com.cocoashield.app.ui.theme.TextMuted
+import com.cocoashield.app.ui.theme.TextWhite
+import com.cocoashield.app.ui.theme.VioletPurple
+import com.cocoashield.app.ui.viewmodel.MainUiState
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 enum class AppTab {
     HOME, HISTORY, ACCOUNT
@@ -33,134 +91,183 @@ enum class AppTab {
 
 @Composable
 fun MainScreen(
-    farmerName: String,
-    farmName: String,
-    isOnline: Boolean,
-    totalScans: Int,
-    diseasedScans: Int,
-    healthyScans: Int,
-    recentDiagnoses: List<DiagnosisEntity>,
-    allDiagnoses: List<DiagnosisEntity>,
-    versionInfo: AppVersionInfo?,
-    isDownloading: Boolean,
-    downloadProgress: Float,
+    uiState: MainUiState,
     onStartScan: () -> Unit,
     onSyncNow: () -> Unit,
+    onDeleteDiagnosis: (DiagnosisEntity) -> Unit,
+    onUpdateProfile: (String, String, String) -> Unit,
     onUpdateClick: () -> Unit,
-    onDismissUpdate: () -> Unit,
+    onMinimizeUpdate: () -> Unit,
+    onCancelUpdate: () -> Unit,
+    onExpandUpdate: () -> Unit,
     onCheckUpdateManual: () -> Unit,
+    onSnackbarShown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var selectedDiagnosis by remember { mutableStateOf<DiagnosisEntity?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    Box(
+    LaunchedEffect(uiState.snackbarMessage) {
+        val msg = uiState.snackbarMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onSnackbarShown()
+        }
+    }
+
+    Scaffold(
         modifier = modifier
             .fillMaxSize()
             .background(DarkNavy)
-    ) {
-        Column(
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        containerColor = DarkNavy,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 78.dp)
+            )
+        },
+        bottomBar = {
+            Column {
+                AutoUpdateBanner(
+                    updateState = uiState.updateState,
+                    onInstallClick = onUpdateClick,
+                    onMinimizeClick = onMinimizeUpdate,
+                    onCancelClick = onCancelUpdate,
+                    onExpandClick = onExpandUpdate,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+                FloatingBottomNav(
+                    currentTab = currentTab,
+                    onTabSelected = { currentTab = it },
+                    onCenterScanClick = onStartScan,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 75.dp) // Espacio para el BottomNav flotante
+                .padding(innerPadding)
         ) {
-            // Header Ejecutivo persistente
-            ExecutiveHeader(
-                farmerName = farmerName,
-                farmName = farmName,
-                isOnline = isOnline
-            )
+            Column(modifier = Modifier.fillMaxSize()) {
+                ExecutiveHeader(
+                    farmerName = uiState.farmerName,
+                    farmName = uiState.farmName,
+                    isOnline = uiState.isOnline
+                )
 
-            // Contenido según Tab activo
-            when (currentTab) {
-                AppTab.HOME -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(bottom = 20.dp)
+                when (currentTab) {
+                    AppTab.HOME -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            contentPadding = PaddingValues(bottom = 20.dp)
+                        ) {
+                            item {
+                                KpiStatsRow(
+                                    totalScans = uiState.totalScans,
+                                    diseasedScans = uiState.diseasedScans,
+                                    healthyScans = uiState.healthyScans
+                                )
+                            }
+
+                            item {
+                                ScannerCard(onScanClick = onStartScan)
+                            }
+
+                            item {
+                                HistoryCarousel(
+                                    diagnoses = uiState.recentDiagnoses,
+                                    onItemClick = { selectedDiagnosis = it },
+                                    onSeeAllClick = { currentTab = AppTab.HISTORY }
+                                )
+                            }
+                        }
+                    }
+
+                    AppTab.HISTORY -> {
+                        HistoryTabScreen(
+                            diagnoses = uiState.allDiagnoses,
+                            isSyncing = uiState.isSyncing,
+                            onSyncNow = onSyncNow,
+                            onDeleteDiagnosis = onDeleteDiagnosis,
+                            onItemClick = { selectedDiagnosis = it }
+                        )
+                    }
+
+                    AppTab.ACCOUNT -> {
+                        AccountTabScreen(
+                            farmerName = uiState.farmerName,
+                            farmName = uiState.farmName,
+                            region = uiState.region,
+                            totalLocalRecords = uiState.allDiagnoses.size,
+                            onSaveProfile = onUpdateProfile,
+                            onCheckUpdate = onCheckUpdateManual
+                        )
+                    }
+                }
+            }
+
+            if (uiState.isAnalyzing) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardNavy),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
                     ) {
-                        item {
-                            KpiStatsRow(
-                                totalScans = totalScans,
-                                diseasedScans = diseasedScans,
-                                healthyScans = healthyScans
-                            )
-                        }
-
-                        item {
-                            ScannerCard(
-                                onScanClick = onStartScan
-                            )
-                        }
-
-                        item {
-                            HistoryCarousel(
-                                diagnoses = recentDiagnoses,
-                                onItemClick = { selectedDiagnosis = it },
-                                onSeeAllClick = { currentTab = AppTab.HISTORY }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(color = EmeraldPrimary)
+                            Text(
+                                text = if (uiState.isOnline) {
+                                    "Analizando con Gemini Vision..."
+                                } else {
+                                    "Analizando en modo offline..."
+                                },
+                                color = TextWhite,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
                             )
                         }
                     }
                 }
-
-                AppTab.HISTORY -> {
-                    HistoryTabScreen(
-                        diagnoses = allDiagnoses,
-                        isOnline = isOnline,
-                        onSyncNow = onSyncNow,
-                        onItemClick = { selectedDiagnosis = it }
-                    )
-                }
-
-                AppTab.ACCOUNT -> {
-                    AccountTabScreen(
-                        farmerName = farmerName,
-                        farmName = farmName,
-                        totalLocalRecords = allDiagnoses.size,
-                        onCheckUpdate = onCheckUpdateManual
-                    )
-                }
             }
         }
-
-        // Banner flotante de Auto-Update
-        AutoUpdateBanner(
-            versionInfo = versionInfo,
-            isDownloading = isDownloading,
-            downloadProgress = downloadProgress,
-            onUpdateClick = onUpdateClick,
-            onDismissClick = onDismissUpdate,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 80.dp)
-        )
-
-        // Barra de navegación inferior flotante
-        FloatingBottomNav(
-            currentTab = currentTab,
-            onTabSelected = { currentTab = it },
-            onCenterScanClick = onStartScan,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        )
-
-        // Modal de detalle fitosanitario al presionar una tarjeta
-        DiagnosisDetailDialog(
-            diagnosis = selectedDiagnosis,
-            onDismiss = { selectedDiagnosis = null }
-        )
     }
+
+    DiagnosisDetailDialog(
+        diagnosis = selectedDiagnosis,
+        onDismiss = { selectedDiagnosis = null }
+    )
 }
 
 @Composable
 private fun HistoryTabScreen(
     diagnoses: List<DiagnosisEntity>,
-    isOnline: Boolean,
+    isSyncing: Boolean,
     onSyncNow: () -> Unit,
+    onDeleteDiagnosis: (DiagnosisEntity) -> Unit,
     onItemClick: (DiagnosisEntity) -> Unit
 ) {
     val unsyncedCount = diagnoses.count { !it.isSynced }
+    val filters = listOf("Todos", "Monilia", "Mazorca Negra", "Escoba de Bruja", "Sano")
+    var selectedFilter by remember { mutableStateOf("Todos") }
+
+    val filteredDiagnoses = remember(diagnoses, selectedFilter) {
+        if (selectedFilter == "Todos") diagnoses
+        else diagnoses.filter { it.disease == selectedFilter }
+    }
 
     Column(
         modifier = Modifier
@@ -191,23 +298,60 @@ private fun HistoryTabScreen(
             if (unsyncedCount > 0) {
                 Button(
                     onClick = onSyncNow,
+                    enabled = !isSyncing,
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = "Sincronizar",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DeepNavy
-                    )
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = DeepNavy
+                        )
+                    } else {
+                        Text(
+                            text = "Sincronizar",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepNavy
+                        )
+                    }
                 }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            filters.forEach { filter ->
+                val selected = selectedFilter == filter
+                FilterChip(
+                    selected = selected,
+                    onClick = { selectedFilter = filter },
+                    label = {
+                        Text(
+                            text = filter,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.22f),
+                        selectedLabelColor = EmeraldPrimary,
+                        containerColor = CardNavy,
+                        labelColor = TextGray
+                    )
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (diagnoses.isEmpty()) {
+        if (filteredDiagnoses.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -215,25 +359,26 @@ private fun HistoryTabScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No hay registros guardados en la base de datos local.",
+                    text = "No hay registros para el filtro seleccionado.",
                     color = TextGray,
                     fontSize = 13.sp
                 )
             }
         } else {
+            val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
-                items(diagnoses, key = { it.id }) { item ->
+                items(filteredDiagnoses, key = { it.id }) { item ->
                     val diseaseColor = when (item.disease) {
                         "Monilia" -> AmberWarning
                         "Mazorca Negra" -> DangerRed
                         "Escoba de Bruja" -> VioletPurple
                         else -> EmeraldPrimary
                     }
-                    val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
 
                     Card(
                         modifier = Modifier
@@ -241,7 +386,7 @@ private fun HistoryTabScreen(
                             .clickable { onItemClick(item) },
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = CardNavy),
-                        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(BorderNavy))
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
                     ) {
                         Row(
                             modifier = Modifier
@@ -250,7 +395,10 @@ private fun HistoryTabScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
                                     text = item.disease,
                                     fontSize = 15.sp,
@@ -269,29 +417,42 @@ private fun HistoryTabScreen(
                                 )
                             }
 
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(diseaseColor.copy(alpha = 0.2f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(diseaseColor.copy(alpha = 0.2f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${item.certainty}%",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = diseaseColor
+                                        )
+                                    }
                                     Text(
-                                        text = "${item.certainty}%",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = diseaseColor
+                                        text = if (item.isSynced) "☁️ Nube" else "💾 Local",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (item.isSynced) EmeraldPrimary else AmberWarning
                                     )
                                 }
-                                Text(
-                                    text = if (item.isSynced) "☁️ Nube" else "💾 Local",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (item.isSynced) EmeraldPrimary else AmberWarning
-                                )
+
+                                IconButton(onClick = { onDeleteDiagnosis(item) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Eliminar diagnóstico",
+                                        tint = TextMuted
+                                    )
+                                }
                             }
                         }
                     }
@@ -305,12 +466,28 @@ private fun HistoryTabScreen(
 private fun AccountTabScreen(
     farmerName: String,
     farmName: String,
+    region: String,
     totalLocalRecords: Int,
+    onSaveProfile: (String, String, String) -> Unit,
     onCheckUpdate: () -> Unit
 ) {
+    var editFarmer by remember(farmerName) { mutableStateOf(farmerName) }
+    var editFarm by remember(farmName) { mutableStateOf(farmName) }
+    var editRegion by remember(region) { mutableStateOf(region) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = TextWhite,
+        unfocusedTextColor = TextWhite,
+        focusedBorderColor = EmeraldPrimary,
+        unfocusedBorderColor = BorderNavy,
+        focusedLabelColor = EmeraldPrimary,
+        unfocusedLabelColor = TextGray
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -325,7 +502,70 @@ private fun AccountTabScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = CardNavy),
-            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(BorderNavy))
+            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Perfil del Técnico / Finca",
+                    color = TextWhite,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+
+                OutlinedTextField(
+                    value = editFarmer,
+                    onValueChange = { editFarmer = it },
+                    label = { Text("Nombre del Técnico") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = editFarm,
+                    onValueChange = { editFarm = it },
+                    label = { Text("Finca / Lote Asignado") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = editRegion,
+                    onValueChange = { editRegion = it },
+                    label = { Text("Provincia / Región") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = { onSaveProfile(editFarmer, editFarm, editRegion) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.Save, contentDescription = null, tint = DeepNavy)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Guardar Perfil",
+                        color = DeepNavy,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = CardNavy),
+            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
         ) {
             Column(
                 modifier = Modifier
@@ -333,10 +573,16 @@ private fun AccountTabScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(text = "Técnico: $farmerName", color = TextWhite, fontWeight = FontWeight.SemiBold)
-                Text(text = "Lote Asignado: $farmName", color = TextGray, fontSize = 12.sp)
-                Text(text = "Base de Datos: Room SQLite ($totalLocalRecords registros persistidos)", color = EmeraldPrimary, fontSize = 12.sp)
-                Text(text = "Motor de IA: Clasificador Botánico Local v2.4", color = TextGray, fontSize = 12.sp)
+                Text(
+                    text = "Base de Datos: Room SQLite ($totalLocalRecords registros persistidos)",
+                    color = EmeraldPrimary,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = "Motor de IA: Híbrido (Gemini Vision Cloud + Clasificador Botánico HSV Offline)",
+                    color = TextGray,
+                    fontSize = 12.sp
+                )
             }
         }
 
@@ -366,7 +612,7 @@ private fun FloatingBottomNav(
             .height(60.dp),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = DeepNavy.copy(alpha = 0.95f)),
-        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(BorderNavy))
+        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy))
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -380,7 +626,6 @@ private fun FloatingBottomNav(
                 onClick = { onTabSelected(AppTab.HOME) }
             )
 
-            // Botón central de escáner
             Box(
                 modifier = Modifier
                     .size(44.dp)

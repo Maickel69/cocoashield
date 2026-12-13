@@ -1,116 +1,131 @@
 package com.cocoashield.app
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.lifecycleScope
-import com.cocoashield.app.classifier.LocalBotanicalClassifier
-import com.cocoashield.app.data.local.AppDatabase
-import com.cocoashield.app.data.local.DiagnosisEntity
-import com.cocoashield.app.data.remote.AppVersionInfo
-import com.cocoashield.app.data.repository.DiagnosisRepository
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.cocoashield.app.ui.screens.MainScreen
-import com.cocoashield.app.ui.theme.*
-import com.cocoashield.app.updater.AppUpdateManager
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
+import com.cocoashield.app.ui.theme.AmberWarning
+import com.cocoashield.app.ui.theme.BorderNavy
+import com.cocoashield.app.ui.theme.CardNavy
+import com.cocoashield.app.ui.theme.CocoaShieldTheme
+import com.cocoashield.app.ui.theme.DangerRed
+import com.cocoashield.app.ui.theme.DeepNavy
+import com.cocoashield.app.ui.theme.EmeraldPrimary
+import com.cocoashield.app.ui.theme.HealthyGreen
+import com.cocoashield.app.ui.theme.TextGray
+import com.cocoashield.app.ui.theme.TextWhite
+import com.cocoashield.app.ui.viewmodel.MainViewModel
+import com.cocoashield.app.utils.LocationHelper
 import java.io.File
-import java.io.FileOutputStream
-import java.util.UUID
+import kotlin.math.max
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var database: AppDatabase
-    private lateinit var repository: DiagnosisRepository
-    private lateinit var updateManager: AppUpdateManager
-
-    private val isOnlineState = mutableStateOf(false)
-    private val totalScansState = mutableIntStateOf(0)
-    private val diseasedScansState = mutableIntStateOf(0)
-    private val healthyScansState = mutableIntStateOf(0)
-    private val recentDiagnosesState = mutableStateOf<List<DiagnosisEntity>>(emptyList())
-    private val allDiagnosesState = mutableStateOf<List<DiagnosisEntity>>(emptyList())
-    private val versionInfoState = mutableStateOf<AppVersionInfo?>(null)
-    private val isDownloadingState = mutableStateOf(false)
-    private val downloadProgressState = mutableFloatStateOf(0f)
+    private val viewModel: MainViewModel by viewModels()
     private val showScanSourceDialog = mutableStateOf(false)
+    private var pendingCameraFile: File? = null
+    private var pendingCameraUri: Uri? = null
 
-    // Lanzador para galería de imágenes
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let {
-            contentResolver.openInputStream(it)?.use { stream ->
-                val bitmap = BitmapFactory.decodeStream(stream)
-                bitmap?.let { bmp -> processScannedBitmap(bmp) }
-            }
+        uri?.let { decodeUriToBitmap(it)?.let(viewModel::processScannedBitmap) }
+    }
+
+    private val takePictureLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val file = pendingCameraFile
+        if (success && file != null && file.exists()) {
+            decodeFileToBitmap(file)?.let(viewModel::processScannedBitmap)
+        }
+        file?.delete()
+        pendingCameraFile = null
+        pendingCameraUri = null
+    }
+
+    private val requestCameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchHighResCamera()
+        } else {
+            Toast.makeText(
+                this,
+                "Se requiere permiso de cámara para escanear frutos en campo",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
-    // Lanzador para cámara nativa
-    private val takePictureLauncher = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        bitmap?.let { processScannedBitmap(it) }
+    private val requestLocationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        // LocationHelper leerá automáticamente el permiso si fue concedido
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        database = AppDatabase.getDatabase(this)
-        repository = DiagnosisRepository(database.diagnosisDao())
-        updateManager = AppUpdateManager(this)
-
-        setupNetworkMonitoring()
-        observeDatabaseFlows()
-        checkForAppUpdates()
+        requestLocationPermissionIfNeeded()
 
         setContent {
+            val uiState by viewModel.uiState.collectAsState()
+
             CocoaShieldTheme {
                 MainScreen(
-                    farmerName = "Maicol Alberto",
-                    farmName = "Finca Cacaotera Lote 1",
-                    isOnline = isOnlineState.value,
-                    totalScans = totalScansState.intValue,
-                    diseasedScans = diseasedScansState.intValue,
-                    healthyScans = healthyScansState.intValue,
-                    recentDiagnoses = recentDiagnosesState.value,
-                    allDiagnoses = allDiagnosesState.value,
-                    versionInfo = versionInfoState.value,
-                    isDownloading = isDownloadingState.value,
-                    downloadProgress = downloadProgressState.floatValue,
+                    uiState = uiState,
                     onStartScan = { showScanSourceDialog.value = true },
-                    onSyncNow = { triggerManualSync() },
-                    onUpdateClick = { triggerAppUpdate() },
-                    onDismissUpdate = { updateManager.dismissUpdate(); versionInfoState.value = null },
-                    onCheckUpdateManual = { checkForAppUpdates(isManual = true) }
+                    onSyncNow = viewModel::triggerManualSync,
+                    onDeleteDiagnosis = viewModel::deleteDiagnosis,
+                    onUpdateProfile = viewModel::updateProfile,
+                    onUpdateClick = viewModel::triggerAppUpdate,
+                    onMinimizeUpdate = viewModel::minimizeUpdateDialog,
+                    onCancelUpdate = viewModel::cancelUpdateDownload,
+                    onExpandUpdate = viewModel::showUpdateDialog,
+                    onCheckUpdateManual = { viewModel.checkForAppUpdates(isManual = true) },
+                    onSnackbarShown = viewModel::clearSnackbar
                 )
 
-                // Diálogo para seleccionar origen de imagen (Cámara, Galería o Muestras de Campo)
                 if (showScanSourceDialog.value) {
                     ScanSourceDialog(
                         onDismiss = { showScanSourceDialog.value = false },
                         onCamera = {
                             showScanSourceDialog.value = false
-                            takePictureLauncher.launch(null)
+                            ensureCameraAndLaunch()
                         },
                         onGallery = {
                             showScanSourceDialog.value = false
@@ -118,7 +133,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onSimulate = { diseaseType ->
                             showScanSourceDialog.value = false
-                            simulateFieldDiagnosis(diseaseType)
+                            viewModel.simulateFieldDiagnosis(diseaseType)
                         }
                     )
                 }
@@ -126,173 +141,69 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setupNetworkMonitoring() {
-        val connectivityManager = getSystemService(ConnectivityManager::class.java)
-        val networkCallback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                runOnUiThread { isOnlineState.value = true }
-                // Sincronizar automáticamente en background al recuperar internet
-                lifecycleScope.launch {
-                    repository.syncPendingCases()
-                }
-            }
-
-            override fun onLost(network: Network) {
-                runOnUiThread { isOnlineState.value = false }
-            }
-        }
-
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        connectivityManager?.registerNetworkCallback(request, networkCallback)
-
-        // Estado inicial
-        val active = connectivityManager?.activeNetwork
-        val caps = connectivityManager?.getNetworkCapabilities(active)
-        isOnlineState.value = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }
-
-    private fun observeDatabaseFlows() {
-        lifecycleScope.launch {
-            repository.totalCount.collectLatest { totalScansState.intValue = it }
-        }
-        lifecycleScope.launch {
-            repository.diseasedCount.collectLatest { diseasedScansState.intValue = it }
-        }
-        lifecycleScope.launch {
-            repository.healthyCount.collectLatest { healthyScansState.intValue = it }
-        }
-        lifecycleScope.launch {
-            repository.recentDiagnoses.collectLatest { recentDiagnosesState.value = it }
-        }
-        lifecycleScope.launch {
-            repository.allDiagnoses.collectLatest { allDiagnosesState.value = it }
-        }
-        lifecycleScope.launch {
-            updateManager.updateState.collectLatest { versionInfoState.value = it }
-        }
-        lifecycleScope.launch {
-            updateManager.isDownloading.collectLatest { isDownloadingState.value = it }
-        }
-        lifecycleScope.launch {
-            updateManager.downloadProgress.collectLatest { downloadProgressState.floatValue = it }
-        }
-    }
-
-    private fun checkForAppUpdates(isManual: Boolean = false) {
-        lifecycleScope.launch {
-            val update = updateManager.checkForUpdates()
-            if (isManual && update == null) {
-                Toast.makeText(this@MainActivity, "CocoaShield AI está actualizado a la última versión", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun triggerAppUpdate() {
-        val info = versionInfoState.value ?: return
-        lifecycleScope.launch {
-            updateManager.downloadAndInstallApk(info)
-        }
-    }
-
-    private fun triggerManualSync() {
-        lifecycleScope.launch {
-            val count = repository.syncPendingCases()
-            Toast.makeText(this@MainActivity, "Sincronizados $count diagnósticos con la nube", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun processScannedBitmap(bitmap: Bitmap) {
-        lifecycleScope.launch {
-            // 1. Análisis botánico local instantáneo (<100ms) sin conexión
-            val result = LocalBotanicalClassifier.analyze(bitmap)
-
-            // 2. Guardar imagen comprimida en almacenamiento interno de la app
-            val filename = "diag_${System.currentTimeMillis()}.jpg"
-            val file = File(filesDir, filename)
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 70, out)
-            }
-
-            // 3. Crear registro en Room SQLite
-            val entity = DiagnosisEntity(
-                id = UUID.randomUUID().toString(),
-                disease = result.disease,
-                scientificName = result.scientificName,
-                certainty = result.certainty,
-                severity = result.severity,
-                photoPath = file.absolutePath,
-                latitude = -1.0234,
-                longitude = -77.5432,
-                farmerName = "Maicol Alberto",
-                farmName = "Finca Cacaotera Lote 1",
-                treatment = result.treatment,
-                isSynced = false, // Guardado localmente en Room primero (Offline-First)
-                createdAt = System.currentTimeMillis()
+    private fun requestLocationPermissionIfNeeded() {
+        if (!LocationHelper.hasLocationPermission(this)) {
+            requestLocationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
             )
-
-            repository.insertDiagnosis(entity)
-
-            // 4. Si hay internet en este momento, intentar subir en background
-            if (isOnlineState.value) {
-                repository.syncPendingCases()
-            }
-
-            Toast.makeText(
-                this@MainActivity,
-                "Diagnóstico: ${result.disease} (${result.certainty}%) guardado en SQLite",
-                Toast.LENGTH_LONG
-            ).show()
         }
     }
 
-    private fun simulateFieldDiagnosis(diseaseType: String) {
-        lifecycleScope.launch {
-            val entity = when (diseaseType) {
-                "Monilia" -> DiagnosisEntity(
-                    disease = "Monilia",
-                    scientificName = "Moniliophthora roreri",
-                    certainty = 93,
-                    severity = "Crítica",
-                    photoPath = "sample_monilia",
-                    treatment = "Retira la mazorca enferma de inmediato. Cúbrela con hojarasca en el suelo para evitar dispersión.",
-                    isSynced = false
-                )
-                "Mazorca Negra" -> DiagnosisEntity(
-                    disease = "Mazorca Negra",
-                    scientificName = "Phytophthora spp.",
-                    certainty = 89,
-                    severity = "Media-Alta",
-                    photoPath = "sample_black_pod",
-                    treatment = "Poda ramas bajas para drenar humedad. Retira y entierra las mazorcas con podredumbre.",
-                    isSynced = false
-                )
-                "Escoba de Bruja" -> DiagnosisEntity(
-                    disease = "Escoba de Bruja",
-                    scientificName = "Moniliophthora perniciosa",
-                    certainty = 87,
-                    severity = "Alta",
-                    photoPath = "sample_witches_broom",
-                    treatment = "Corta la rama afectada 30 cm por debajo de la zona enferma y desinfecta herramientas con alcohol al 70%.",
-                    isSynced = false
-                )
-                else -> DiagnosisEntity(
-                    disease = "Sano",
-                    scientificName = "Theobroma cacao (Saludable)",
-                    certainty = 98,
-                    severity = "Ninguna",
-                    photoPath = "sample_healthy",
-                    treatment = "Lote vigoroso. Mantener labores culturales y deshierbe preventivo.",
-                    isSynced = false
-                )
-            }
-            repository.insertDiagnosis(entity)
-            if (isOnlineState.value) {
-                repository.syncPendingCases()
-            }
-            Toast.makeText(this@MainActivity, "Simulación registrada: ${entity.disease} guardada en Room", Toast.LENGTH_SHORT).show()
+    private fun ensureCameraAndLaunch() {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            launchHighResCamera()
+        } else {
+            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    private fun launchHighResCamera() {
+        val tempFile = File.createTempFile("capture_", ".jpg", cacheDir)
+        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", tempFile)
+        pendingCameraFile = tempFile
+        pendingCameraUri = uri
+        takePictureLauncher.launch(uri)
+    }
+
+    private fun decodeUriToBitmap(uri: Uri): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+
+            val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1280, 1280)
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        }.getOrNull()
+    }
+
+    private fun decodeFileToBitmap(file: File): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 1280, 1280)
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        }.getOrNull()
+    }
+
+    private fun calculateInSampleSize(width: Int, height: Int, reqWidth: Int, reqHeight: Int): Int {
+        var inSampleSize = 1
+        if (height > reqHeight || width > reqWidth) {
+            val halfHeight = height / 2
+            val halfWidth = width / 2
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2
+            }
+        }
+        return max(1, inSampleSize)
     }
 }
 
@@ -307,11 +218,15 @@ fun ScanSourceDialog(
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = CardNavy),
-            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(BorderNavy)),
-            modifier = Modifier.fillMaxWidth().padding(16.dp)
+            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(BorderNavy)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -327,7 +242,7 @@ fun ScanSourceDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(text = "📸 Usar Cámara de Campo", color = DeepNavy, fontWeight = FontWeight.Bold)
+                    Text(text = "📸 Usar Cámara de Campo (HD)", color = DeepNavy, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(

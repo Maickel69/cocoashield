@@ -1,5 +1,6 @@
 package com.cocoashield.app.data.remote
 
+import com.cocoashield.app.BuildConfig
 import com.google.gson.annotations.SerializedName
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -15,9 +16,10 @@ data class CaseRemoteDto(
     @SerializedName("id") val id: String?,
     @SerializedName("diagnosis") val diagnosis: String?,
     @SerializedName("disease") val disease: String?,
-    @SerializedName("confidence") val confidence: Int?,
-    @SerializedName("certainty") val certainty: Int?,
+    @SerializedName("confidence") val confidence: Double?,
+    @SerializedName("certainty") val certainty: Double?,
     @SerializedName("created_at") val createdAt: String?,
+    @SerializedName("date") val date: String?,
     @SerializedName("location") val location: String?,
     @SerializedName("farmer") val farmer: String?,
     @SerializedName("severity") val severity: String?,
@@ -30,23 +32,33 @@ data class CaseRemoteDto(
 
 data class PredictRequest(
     @SerializedName("image") val image: String,
-    @SerializedName("location") val location: String = "Finca Cacaotera",
-    @SerializedName("region") val region: String = "Napo",
-    @SerializedName("farmer") val farmer: String = "Maicol Alberto",
-    @SerializedName("lat") val lat: Double = -1.0234,
-    @SerializedName("lng") val lng: Double = -77.5432
+    @SerializedName("location") val location: String,
+    @SerializedName("region") val region: String,
+    @SerializedName("farmer") val farmer: String,
+    @SerializedName("lat") val lat: Double,
+    @SerializedName("lng") val lng: Double
 )
 
 data class PredictResponse(
-    @SerializedName("model") val model: String?,
-    @SerializedName("details") val details: String?,
-    @SerializedName("caseData") val caseData: CaseDataPayload?
+    @SerializedName("success") val success: Boolean? = null,
+    @SerializedName("model") val model: String? = null,
+    @SerializedName("details") val details: PredictDetailsPayload? = null,
+    @SerializedName("caseData") val caseData: CaseDataPayload? = null
+)
+
+data class PredictDetailsPayload(
+    @SerializedName("scientific_name") val scientificName: String? = null,
+    @SerializedName("severity") val severity: String? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("treatment") val treatment: String? = null
 )
 
 data class CaseDataPayload(
-    @SerializedName("diagnosis") val diagnosis: String?,
-    @SerializedName("confidence") val confidence: Int?,
-    @SerializedName("severity") val severity: String?
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("diagnosis") val diagnosis: String? = null,
+    @SerializedName("confidence") val confidence: Double? = null,
+    @SerializedName("severity") val severity: String? = null,
+    @SerializedName("prescription") val prescription: String? = null
 )
 
 data class SyncCasePayload(
@@ -81,13 +93,18 @@ interface CocoaShieldApi {
 
         fun create(): CocoaShieldApi {
             val logging = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BASIC
+                level = if (BuildConfig.DEBUG) {
+                    HttpLoggingInterceptor.Level.BASIC
+                } else {
+                    HttpLoggingInterceptor.Level.NONE
+                }
             }
 
             val client = OkHttpClient.Builder()
                 .addInterceptor(logging)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
                 .build()
 
             return Retrofit.Builder()

@@ -1,10 +1,31 @@
 package com.cocoashield.app.data.repository
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.util.Log
+import com.cocoashield.app.classifier.LocalBotanicalClassifier
 import com.cocoashield.app.data.local.DiagnosisDao
 import com.cocoashield.app.data.local.DiagnosisEntity
 import com.cocoashield.app.data.remote.CocoaShieldApi
+import com.cocoashield.app.data.remote.PredictRequest
+import com.cocoashield.app.data.remote.SyncCasePayload
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
+import kotlin.math.roundToInt
+
+data class AnalysisOutcome(
+    val entity: DiagnosisEntity,
+    val usedCloudAi: Boolean
+)
 
 class DiagnosisRepository(
     private val dao: DiagnosisDao,
@@ -20,21 +41,117 @@ class DiagnosisRepository(
         dao.insert(diagnosis)
     }
 
-    suspend fun getUnsyncedCases(): List<DiagnosisEntity> {
-        return dao.getUnsynced()
+    suspend fun deleteDiagnosis(diagnosis: DiagnosisEntity) = withContext(Dispatchers.IO) {
+        dao.delete(diagnosis)
+        if (diagnosis.photoPath.startsWith("/")) {
+            runCatching { File(diagnosis.photoPath).delete() }
+        }
     }
 
-    suspend fun markAsSynced(id: String) {
-        dao.markSynced(id)
+    suspend fun getUnsyncedCases(): List<DiagnosisEntity> = dao.getUnsynced()
+
+    suspend fun markAsSynced(id: String) = dao.markSynced(id)
+
+    suspend fun analyzeAndSave(
+        bitmap: Bitmap,
+        filesDir: File,
+        farmerName: String,
+        farmName: String,
+        region: String,
+        latitude: Double,
+        longitude: Double,
+        isOnline: Boolean
+    ): AnalysisOutcome = withContext(Dispatchers.IO) {
+        val scaledBitmap = scaleForUpload(bitmap, maxDimension = 1024)
+        val photoFile = File(filesDir, "diag_${System.currentTimeMillis()}.jpg")
+        val jpegBytes = ByteArrayOutputStream().use { baos ->
+            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+            baos.toByteArray()
+        }
+        FileOutputStream(photoFile).use { out ->
+            out.write(jpegBytes)
+        }
+
+        val dataUri = "data:image/jpeg;base64," + Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+
+        if (isOnline) {
+            try {
+                val response = api.predict(
+                    PredictRequest(
+                        image = dataUri,
+                        location = farmName,
+                        region = region,
+                        farmer = farmerName,
+                        lat = latitude,
+                        lng = longitude
+                    )
+                )
+                val predictedDisease = response.caseData?.diagnosis?.takeIf { it.isNotBlank() }
+                if (response.success == true && predictedDisease != null) {
+                    val certainty = (response.caseData.confidence ?: 90.0).roundToInt().coerceIn(0, 100)
+                    val fallbackDetails = LocalBotanicalClassifier.buildResult(predictedDisease, certainty)
+                    val severity = response.details?.severity
+                        ?.takeIf { it.isNotBlank() }
+                        ?: normalizeSeverity(response.caseData.severity, fallbackDetails.severity)
+                    val treatment = response.details?.treatment
+                        ?.takeIf { it.isNotBlank() }
+                        ?: response.caseData.prescription?.takeIf { it.isNotBlank() }
+                        ?: fallbackDetails.treatment
+                    val scientificName = response.details?.scientificName
+                        ?.takeIf { it.isNotBlank() }
+                        ?: fallbackDetails.scientificName
+
+                    val cloudEntity = DiagnosisEntity(
+                        id = response.caseData.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                        disease = predictedDisease,
+                        scientificName = scientificName,
+                        certainty = certainty,
+                        severity = severity,
+                        photoPath = photoFile.absolutePath,
+                        latitude = latitude,
+                        longitude = longitude,
+                        farmerName = farmerName,
+                        farmName = farmName,
+                        treatment = treatment,
+                        isSynced = true,
+                        createdAt = System.currentTimeMillis()
+                    )
+                    dao.insert(cloudEntity)
+                    return@withContext AnalysisOutcome(entity = cloudEntity, usedCloudAi = true)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Cloud predict failed, falling back to local classifier: ${e.message}")
+            }
+        }
+
+        val localResult = LocalBotanicalClassifier.analyze(scaledBitmap)
+        val localEntity = DiagnosisEntity(
+            id = UUID.randomUUID().toString(),
+            disease = localResult.disease,
+            scientificName = localResult.scientificName,
+            certainty = localResult.certainty,
+            severity = localResult.severity,
+            photoPath = photoFile.absolutePath,
+            latitude = latitude,
+            longitude = longitude,
+            farmerName = farmerName,
+            farmName = farmName,
+            treatment = localResult.treatment,
+            isSynced = false,
+            createdAt = System.currentTimeMillis()
+        )
+        dao.insert(localEntity)
+        AnalysisOutcome(entity = localEntity, usedCloudAi = false)
     }
 
-    suspend fun syncPendingCases(): Int {
+    suspend fun syncPendingCases(): Int = withContext(Dispatchers.IO) {
         val pending = dao.getUnsynced()
         var syncedCount = 0
 
         for (item in pending) {
             try {
-                val payload = com.cocoashield.app.data.remote.SyncCasePayload(
+                val encodedImage = encodePhotoForSync(item.photoPath)
+                val payload = SyncCasePayload(
                     id = item.id,
                     disease = item.disease,
                     diagnosis = item.disease,
@@ -47,32 +164,30 @@ class DiagnosisRepository(
                     lng = item.longitude,
                     treatment = item.treatment,
                     prescription = item.treatment,
-                    image = item.photoPath,
-                    photo = item.photoPath
+                    image = encodedImage,
+                    photo = encodedImage
                 )
-                android.util.Log.d("DiagnosisRepo", "Sending payload to server: $payload")
                 val response = api.createCase(payload)
-                android.util.Log.d("DiagnosisRepo", "Server response code: ${response.code()}")
                 if (response.isSuccessful || response.code() == 409) {
                     dao.markSynced(item.id)
                     syncedCount++
                 } else {
-                    android.util.Log.e("DiagnosisRepo", "Server error body: ${response.errorBody()?.string()}")
+                    Log.e(TAG, "Sync error ${response.code()}: ${response.errorBody()?.string()}")
                 }
             } catch (e: Exception) {
-                android.util.Log.e("DiagnosisRepo", "Sync failed with exception: ${e.message}", e)
+                Log.e(TAG, "Sync failed for ${item.id}: ${e.message}")
             }
         }
-        return syncedCount
+        syncedCount
     }
 
-    suspend fun fetchRemoteCases(): Boolean {
-        return try {
+    suspend fun fetchRemoteCases(): Boolean = withContext(Dispatchers.IO) {
+        return@withContext try {
             val remoteCases = api.getCases()
             if (remoteCases.isNotEmpty()) {
                 val entities = remoteCases.map { r ->
                     val diseaseName = r.diagnosis ?: r.disease ?: "Monilia"
-                    val certaintyVal = r.confidence ?: r.certainty ?: 85
+                    val certaintyVal = (r.confidence ?: r.certainty ?: 85.0).roundToInt().coerceIn(0, 100)
                     val sev = r.severity ?: if (diseaseName == "Sano") "Ninguna" else "Media"
 
                     DiagnosisEntity(
@@ -93,14 +208,78 @@ class DiagnosisRepository(
                         farmName = r.location ?: "Finca Cacaotera",
                         treatment = r.prescription ?: "",
                         isSynced = true,
-                        createdAt = System.currentTimeMillis()
+                        createdAt = parseTimestamp(r.createdAt ?: r.date)
                     )
                 }
                 dao.insertAll(entities)
                 true
-            } else false
+            } else {
+                false
+            }
         } catch (e: Exception) {
+            Log.e(TAG, "Fetch remote cases failed: ${e.message}")
             false
         }
+    }
+
+    private fun encodePhotoForSync(photoPath: String): String {
+        if (photoPath.startsWith("data:image/") || photoPath.startsWith("http")) {
+            return photoPath
+        }
+        val file = File(photoPath)
+        if (!file.exists() || !file.isFile) {
+            return photoPath
+        }
+        return runCatching {
+            val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return photoPath
+            val scaled = scaleForUpload(bitmap, maxDimension = 800)
+            val bytes = ByteArrayOutputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                out.toByteArray()
+            }
+            "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrDefault(photoPath)
+    }
+
+    private fun scaleForUpload(bitmap: Bitmap, maxDimension: Int): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= maxDimension && height <= maxDimension) return bitmap
+        val ratio = minOf(maxDimension.toFloat() / width, maxDimension.toFloat() / height)
+        val targetW = (width * ratio).roundToInt().coerceAtLeast(1)
+        val targetH = (height * ratio).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+    }
+
+    private fun normalizeSeverity(raw: String?, fallback: String): String {
+        return when (raw?.lowercase(Locale.getDefault())) {
+            "alta", "high" -> "Alta"
+            "critica", "crítica", "critical" -> "Crítica"
+            "media", "medium" -> "Media"
+            "ninguna", "none" -> "Ninguna"
+            else -> fallback
+        }
+    }
+
+    private fun parseTimestamp(raw: String?): Long {
+        if (raw.isNullOrBlank()) return System.currentTimeMillis()
+        val formats = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd"
+        )
+        for (pattern in formats) {
+            runCatching {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                sdf.parse(raw)?.time?.let { return it }
+            }
+        }
+        return System.currentTimeMillis()
+    }
+
+    companion object {
+        private const val TAG = "DiagnosisRepo"
     }
 }
