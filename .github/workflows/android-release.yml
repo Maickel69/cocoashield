@@ -34,9 +34,12 @@ jobs:
           chmod +x apps/movil-kotlin/gradlew || true
 
       - name: 🔐 Restaurar Keystore de Firma Release
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > apps/movil-kotlin/app/release-key.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > apps/movil-kotlin/app/release-key.jks
+          fi
 
       - name: 📦 Compilar APK de Release (firmado)
         working-directory: apps/movil-kotlin
