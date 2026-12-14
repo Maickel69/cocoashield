@@ -187,30 +187,35 @@ class DiagnosisRepository(
         return@withContext try {
             val remoteCases = api.getCases()
             if (remoteCases.isNotEmpty()) {
+                val existingLocal = dao.getAllOnce().associateBy { it.id }
                 val entities = remoteCases.map { r ->
+                    val id = r.id ?: UUID.randomUUID().toString()
+                    val existing = existingLocal[id]
                     val diseaseName = r.diagnosis ?: r.disease ?: "Monilia"
                     val certaintyVal = (r.confidence ?: r.certainty ?: 85.0).roundToInt().coerceIn(0, 100)
                     val sev = r.severity ?: if (diseaseName == "Sano") "Ninguna" else "Media"
+                    val localPhoto = existing?.photoPath?.takeIf { it.startsWith("/") && File(it).exists() }
 
                     DiagnosisEntity(
-                        id = r.id ?: UUID.randomUUID().toString(),
+                        id = id,
                         disease = diseaseName,
                         scientificName = when (diseaseName) {
                             "Monilia" -> "Moniliophthora roreri"
                             "Mazorca Negra" -> "Phytophthora spp."
                             "Escoba de Bruja" -> "Moniliophthora perniciosa"
+                            "No es cacao" -> "Imagen fuera de dominio botánico"
                             else -> "Theobroma cacao"
                         },
                         certainty = certaintyVal,
                         severity = sev,
-                        photoPath = r.image ?: "",
+                        photoPath = localPhoto ?: (r.image ?: ""),
                         latitude = r.lat ?: -1.0234,
                         longitude = r.lng ?: -77.5432,
                         farmerName = r.farmer ?: "Técnico Agrónomo",
                         farmName = r.location ?: "Finca Cacaotera",
-                        treatment = r.prescription ?: "",
+                        treatment = r.prescription ?: existing?.treatment ?: "",
                         isSynced = true,
-                        createdAt = parseTimestamp(r.createdAt ?: r.date)
+                        createdAt = existing?.createdAt ?: parseTimestamp(r.createdAt ?: r.date)
                     )
                 }
                 dao.insertAll(entities)

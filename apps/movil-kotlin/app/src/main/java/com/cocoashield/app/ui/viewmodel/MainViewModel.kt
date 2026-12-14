@@ -54,9 +54,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             localState.update { it.copy(isOnline = true) }
-            viewModelScope.launch {
-                repository.syncPendingCases()
-            }
+            syncBidirectionalInBackground()
         }
 
         override fun onLost(network: Network) {
@@ -105,6 +103,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         registerNetworkMonitor()
         checkForAppUpdates(isManual = false)
+        if (localState.value.isOnline) {
+            syncBidirectionalInBackground()
+        }
     }
 
     private fun registerNetworkMonitor() {
@@ -206,9 +207,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppResumed() {
         if (localState.value.isOnline) {
             checkForAppUpdates(isManual = false, force = false)
-            viewModelScope.launch {
-                repository.syncPendingCases()
-            }
+            syncBidirectionalInBackground()
+        }
+    }
+
+    private fun syncBidirectionalInBackground() {
+        viewModelScope.launch {
+            repository.syncPendingCases()
+            repository.fetchRemoteCases()
         }
     }
 

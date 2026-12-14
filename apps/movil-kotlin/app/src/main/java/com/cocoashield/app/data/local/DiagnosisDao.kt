@@ -9,6 +9,9 @@ interface DiagnosisDao {
     @Query("SELECT * FROM diagnosticos ORDER BY createdAt DESC")
     fun getAll(): Flow<List<DiagnosisEntity>>
 
+    @Query("SELECT * FROM diagnosticos")
+    suspend fun getAllOnce(): List<DiagnosisEntity>
+
     @Query("SELECT * FROM diagnosticos ORDER BY createdAt DESC LIMIT :limit")
     fun getRecent(limit: Int = 10): Flow<List<DiagnosisEntity>>
 
