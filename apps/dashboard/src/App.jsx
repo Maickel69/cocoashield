@@ -4,7 +4,7 @@ import {
   AlertTriangle, Search, Download, X,
   MapPin, User, Cpu, Send, Sparkles, Info, LogOut,
   Shield, Activity, Users, BarChart3, Lock, Eye, EyeOff,
-  ShieldAlert, Sun, Moon, ArrowUpRight, TrendingUp, CheckCircle2, ChevronRight, FileText
+  ShieldAlert, Sun, Moon, ArrowUpRight, TrendingUp, CheckCircle2, ChevronRight, FileText, Trash2
 } from "lucide-react";
 import {
   ResponsiveContainer, AreaChart, Area, LineChart, Line, XAxis, YAxis,
@@ -467,6 +467,7 @@ export default function App() {
           const p = JSON.parse(e.data);
           if (p.type === "ADD_CASE") applyCase(p.caseData);
           if (p.type === "UPDATE_CASE") setCases(prev => prev.map(c => c.id === p.caseData.id ? p.caseData : c));
+          if (p.type === "DELETE_CASE") setCases(prev => prev.filter(c => c.id !== p.id));
           if (p.type === "RESET_DB") { setCases(p.cases); setMonthlyData(MONTHLY_OUTBREAKS); }
         } catch {}
       };
@@ -533,6 +534,21 @@ export default function App() {
       });
       addToast("Receta Guardada", `Emitida para ${prescriptionCase.farmer}`);
     } catch { addToast("Receta local", "Sin conexion al servidor"); }
+  };
+
+  const deleteCase = async (id) => {
+    setCases(prev => prev.filter(c => c.id !== id));
+    if (selectedCase?.id === id) setSelectedCase(null);
+    if (selectedMapCase?.id === id) setSelectedMapCase(null);
+    try {
+      await fetch(`${BACKEND_URL}/api/cases/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(5000)
+      });
+      addToast("Caso Eliminado", `Registro ${id} eliminado del sistema`);
+    } catch {
+      addToast("Eliminado localmente", "No se pudo contactar al servidor");
+    }
   };
 
   const exportCSV = () => {
@@ -1251,7 +1267,7 @@ export default function App() {
                                 <div style={{ width:24, height:24, borderRadius:"50%", background:"#E2E8F0", display:"flex", alignItems:"center", justifyContent:"center", fontSize:10.5, fontWeight:800, color:"#475569" }}>
                                   {c.farmer ? c.farmer[0]?.toUpperCase() : "T"}
                                 </div>
-                                <span style={{ fontSize:13, fontWeight:600, color:"#334155" }}>{c.farmer}</span>
+                                <span style={{ fontSize:13, fontWeight:600, color:"var(--color-text-dark)" }}>{c.farmer}</span>
                               </div>
                             </td>
                             <td>
@@ -1261,6 +1277,14 @@ export default function App() {
                                 </button>
                                 <button onClick={()=>openPrescription(c)} className="table-btn-primary" title="Emitir receta agronómica">
                                   <Send size={13} style={{ display:"inline", marginRight:4 }}/> Receta
+                                </button>
+                                <button
+                                  onClick={()=>deleteCase(c.id)}
+                                  className="table-btn-outline"
+                                  title="Eliminar registro"
+                                  style={{ color:"#EF4444", borderColor:"rgba(239,68,68,0.3)", padding:"6px 8px" }}
+                                >
+                                  <Trash2 size={13} />
                                 </button>
                               </div>
                             </td>
