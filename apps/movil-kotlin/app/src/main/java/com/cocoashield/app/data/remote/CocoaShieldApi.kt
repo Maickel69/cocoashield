@@ -8,8 +8,10 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Path
 import java.util.concurrent.TimeUnit
 
 data class CaseRemoteDto(
@@ -84,6 +86,9 @@ interface CocoaShieldApi {
 
     @POST("api/cases")
     suspend fun createCase(@Body payload: SyncCasePayload): Response<Any>
+
+    @DELETE("api/cases/{id}")
+    suspend fun deleteCase(@Path("id") id: String): Response<Any>
 
     @POST("api/predict")
     suspend fun predict(@Body request: PredictRequest): PredictResponse

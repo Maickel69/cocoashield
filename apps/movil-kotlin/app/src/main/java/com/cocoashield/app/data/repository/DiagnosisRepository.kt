@@ -1,5 +1,6 @@
 package com.cocoashield.app.data.repository
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -30,8 +31,10 @@ data class AnalysisOutcome(
 
 class DiagnosisRepository(
     private val dao: DiagnosisDao,
-    private val api: CocoaShieldApi = CocoaShieldApi.create()
+    private val api: CocoaShieldApi = CocoaShieldApi.create(),
+    context: Context? = null
 ) {
+    private val pendingDeletePrefs = context?.applicationContext?.getSharedPreferences("cocoashield_pending_deletes", Context.MODE_PRIVATE)
     val allDiagnoses: Flow<List<DiagnosisEntity>> = dao.getAll()
     val recentDiagnoses: Flow<List<DiagnosisEntity>> = dao.getRecent(10)
     val totalCount: Flow<Int> = dao.getTotalCount()
@@ -46,6 +49,47 @@ class DiagnosisRepository(
         dao.delete(diagnosis)
         if (diagnosis.photoPath.startsWith("/")) {
             runCatching { File(diagnosis.photoPath).delete() }
+        }
+        try {
+            val response = api.deleteCase(diagnosis.id)
+            if (!response.isSuccessful && response.code() != 404) {
+                addPendingDelete(diagnosis.id)
+            } else {
+                removePendingDelete(diagnosis.id)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Delete queued offline for ${diagnosis.id}: ${e.message}")
+            addPendingDelete(diagnosis.id)
+        }
+    }
+
+    private fun getPendingDeletes(): Set<String> {
+        return pendingDeletePrefs?.getStringSet(KEY_PENDING_DELETES, emptySet())?.toSet() ?: emptySet()
+    }
+
+    private fun addPendingDelete(id: String) {
+        val current = getPendingDeletes().toMutableSet()
+        current.add(id)
+        pendingDeletePrefs?.edit()?.putStringSet(KEY_PENDING_DELETES, current)?.apply()
+    }
+
+    private fun removePendingDelete(id: String) {
+        val current = getPendingDeletes().toMutableSet()
+        if (current.remove(id)) {
+            pendingDeletePrefs?.edit()?.putStringSet(KEY_PENDING_DELETES, current)?.apply()
+        }
+    }
+
+    suspend fun flushPendingDeletes() = withContext(Dispatchers.IO) {
+        for (id in getPendingDeletes()) {
+            try {
+                val res = api.deleteCase(id)
+                if (res.isSuccessful || res.code() == 404) {
+                    removePendingDelete(id)
+                }
+            } catch (_: Exception) {
+                // Se reintentará en el próximo sync
+            }
         }
     }
 
@@ -196,6 +240,7 @@ class DiagnosisRepository(
     }
 
     suspend fun syncPendingCases(): Int = withContext(Dispatchers.IO) {
+        flushPendingDeletes()
         val pending = dao.getUnsynced()
         var syncedCount = 0
 
@@ -234,10 +279,24 @@ class DiagnosisRepository(
 
     suspend fun fetchRemoteCases(): Boolean = withContext(Dispatchers.IO) {
         return@withContext try {
+            flushPendingDeletes()
             val remoteCases = api.getCases()
-            if (remoteCases.isNotEmpty()) {
+            val pendingDeletes = getPendingDeletes()
+            val validRemote = remoteCases.filter { it.id == null || it.id !in pendingDeletes }
+            if (validRemote.isNotEmpty()) {
                 val existingLocal = dao.getAllOnce().associateBy { it.id }
-                val entities = remoteCases.map { r ->
+                val remoteIds = validRemote.mapNotNull { it.id }.toSet()
+                // Eliminar localmente casos que ya fueron borrados en el servidor (solo los que ya estaban sincronizados)
+                existingLocal.values
+                    .filter { it.isSynced && it.id !in remoteIds }
+                    .forEach { localDeleted ->
+                        dao.delete(localDeleted)
+                        if (localDeleted.photoPath.startsWith("/")) {
+                            runCatching { File(localDeleted.photoPath).delete() }
+                        }
+                    }
+
+                val entities = validRemote.map { r ->
                     val id = r.id ?: UUID.randomUUID().toString()
                     val existing = existingLocal[id]
                     val diseaseName = r.diagnosis ?: r.disease ?: "Monilia"
@@ -337,5 +396,6 @@ class DiagnosisRepository(
 
     companion object {
         private const val TAG = "DiagnosisRepo"
+        private const val KEY_PENDING_DELETES = "pending_delete_ids"
     }
 }

@@ -14,7 +14,7 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         return try {
             val database = AppDatabase.getDatabase(applicationContext)
-            val repository = DiagnosisRepository(database.diagnosisDao())
+            val repository = DiagnosisRepository(database.diagnosisDao(), context = applicationContext)
             val count = repository.syncPendingCases()
             Result.success()
         } catch (e: Exception) {

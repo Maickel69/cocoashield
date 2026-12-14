@@ -44,7 +44,7 @@ private data class LocalViewState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getDatabase(application)
-    private val repository = DiagnosisRepository(database.diagnosisDao())
+    private val repository = DiagnosisRepository(database.diagnosisDao(), context = application)
     private val updateManager = AppUpdateManager(application)
     private val userPreferences = UserPreferences(application)
 
