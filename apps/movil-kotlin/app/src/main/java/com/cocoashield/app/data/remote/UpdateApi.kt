@@ -32,16 +32,16 @@ data class GitHubReleaseDto(
 
 interface UpdateApi {
     @Headers("Cache-Control: no-cache, no-store, must-revalidate", "Pragma: no-cache")
+    @GET("https://raw.githubusercontent.com/Maickel69/cocoashield/master/apps/movil-kotlin/version.json")
+    suspend fun getMasterVersionJson(@Query("_t") timestamp: Long = System.currentTimeMillis()): AppVersionInfo
+
+    @Headers("Cache-Control: no-cache, no-store, must-revalidate", "Pragma: no-cache")
     @GET("https://api.github.com/repos/Maickel69/cocoashield/releases/latest")
     suspend fun getLatestRelease(@Query("_t") timestamp: Long = System.currentTimeMillis()): GitHubReleaseDto
 
     @Headers("Cache-Control: no-cache, no-store, must-revalidate", "Pragma: no-cache")
     @GET("https://github.com/Maickel69/cocoashield/releases/latest/download/version.json")
     suspend fun checkLatestVersion(@Query("_t") timestamp: Long = System.currentTimeMillis()): AppVersionInfo
-
-    @Headers("Cache-Control: no-cache, no-store, must-revalidate")
-    @GET
-    suspend fun fetchVersionJsonByUrl(@retrofit2.http.Url url: String): AppVersionInfo
 
     companion object {
         private const val GITHUB_BASE = "https://github.com/"

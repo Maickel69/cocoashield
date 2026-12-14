@@ -55,6 +55,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         override fun onAvailable(network: Network) {
             localState.update { it.copy(isOnline = true) }
             syncBidirectionalInBackground()
+            checkForAppUpdates(isManual = false, force = false)
         }
 
         override fun onLost(network: Network) {

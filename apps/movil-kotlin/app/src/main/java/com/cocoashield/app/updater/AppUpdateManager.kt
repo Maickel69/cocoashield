@@ -53,13 +53,13 @@ class AppUpdateManager(
         force: Boolean = false
     ): AppVersionInfo? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastCheckTimeMs < 45_000L) {
+        if (!force && lastCheckTimeMs > 0L && now - lastCheckTimeMs < 30_000L) {
             return@withContext _state.value.versionInfo
         }
-        lastCheckTimeMs = now
 
         try {
             val remote = fetchLatestVersionReliable() ?: return@withContext null
+            lastCheckTimeMs = now
             val currentCode = BuildConfig.VERSION_CODE
             if (remote.versionCode > currentCode && remote.apkUrl.isNotBlank()) {
                 val cachedApk = File(File(context.cacheDir, "updates"), "cocoashield-v${remote.versionName}.apk")
@@ -103,14 +103,44 @@ class AppUpdateManager(
     }
 
     private suspend fun fetchLatestVersionReliable(): AppVersionInfo? {
+        val candidates = mutableListOf<AppVersionInfo>()
+
         runCatching {
-            val release = api.getLatestRelease()
-            val versionAsset = release.assets.firstOrNull { it.name == "version.json" }
-            if (versionAsset != null && versionAsset.browserDownloadUrl.isNotBlank()) {
-                return api.fetchVersionJsonByUrl(versionAsset.browserDownloadUrl)
+            val releaseInfo = api.checkLatestVersion(System.currentTimeMillis())
+            if (releaseInfo.apkUrl.isNotBlank()) candidates.add(releaseInfo)
+        }
+
+        runCatching {
+            val release = api.getLatestRelease(System.currentTimeMillis())
+            val versionName = release.tagName.removePrefix("v").trim()
+            val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk") }
+            if (versionName.isNotBlank() && apkAsset != null && apkAsset.browserDownloadUrl.isNotBlank()) {
+                val parsedCode = parseVersionNameToFallbackCode(versionName)
+                candidates.add(
+                    AppVersionInfo(
+                        versionCode = parsedCode,
+                        versionName = versionName,
+                        apkUrl = apkAsset.browserDownloadUrl,
+                        releaseNotes = release.body,
+                        publishedAt = release.publishedAt
+                    )
+                )
             }
         }
-        return runCatching { api.checkLatestVersion() }.getOrNull()
+
+        return candidates.maxByOrNull { it.versionCode }
+    }
+
+    private fun parseVersionNameToFallbackCode(versionName: String): Int {
+        // Solo respaldo si version.json falló; ej. 1.2.5 -> asegura > BuildConfig.VERSION_CODE si es versión mayor
+        val parts = versionName.split(".").mapNotNull { it.toIntOrNull() }
+        if (parts.size < 3) return 0
+        val currentParts = BuildConfig.VERSION_NAME.split(".").mapNotNull { it.toIntOrNull() }
+        if (currentParts.size < 3) return BuildConfig.VERSION_CODE + 1
+        val isNewer = (parts[0] > currentParts[0]) ||
+            (parts[0] == currentParts[0] && parts[1] > currentParts[1]) ||
+            (parts[0] == currentParts[0] && parts[1] == currentParts[1] && parts[2] > currentParts[2])
+        return if (isNewer) BuildConfig.VERSION_CODE + 1 else BuildConfig.VERSION_CODE
     }
 
     fun startBackgroundDownload(versionInfo: AppVersionInfo) {
