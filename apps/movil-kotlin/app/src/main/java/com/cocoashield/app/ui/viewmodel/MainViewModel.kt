@@ -147,6 +147,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isOnline = localState.value.isOnline
                 )
 
+                if (outcome.rejectedNotCocoa) {
+                    localState.update {
+                        it.copy(
+                            isAnalyzing = false,
+                            snackbarMessage = "No es cacao — no se registró. Enfoca una mazorca o rama."
+                        )
+                    }
+                    return@launch
+                }
+
                 if (!outcome.usedCloudAi) {
                     enqueueImmediateSyncWhenConnected()
                 }

@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
 
 data class AnalysisOutcome(
     val entity: DiagnosisEntity,
-    val usedCloudAi: Boolean
+    val usedCloudAi: Boolean,
+    val rejectedNotCocoa: Boolean = false
 )
 
 class DiagnosisRepository(
@@ -103,6 +104,30 @@ class DiagnosisRepository(
                         ?.takeIf { it.isNotBlank() }
                         ?: fallbackDetails.scientificName
 
+                    if (predictedDisease == "No es cacao") {
+                        photoFile.delete()
+                        val rejectedEntity = DiagnosisEntity(
+                            id = UUID.randomUUID().toString(),
+                            disease = predictedDisease,
+                            scientificName = scientificName,
+                            certainty = certainty,
+                            severity = severity,
+                            photoPath = "",
+                            latitude = latitude,
+                            longitude = longitude,
+                            farmerName = farmerName,
+                            farmName = farmName,
+                            treatment = treatment,
+                            isSynced = true,
+                            createdAt = System.currentTimeMillis()
+                        )
+                        return@withContext AnalysisOutcome(
+                            entity = rejectedEntity,
+                            usedCloudAi = true,
+                            rejectedNotCocoa = true
+                        )
+                    }
+
                     val cloudEntity = DiagnosisEntity(
                         id = response.caseData.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                         disease = predictedDisease,
@@ -127,6 +152,30 @@ class DiagnosisRepository(
         }
 
         val localResult = LocalBotanicalClassifier.analyze(uploadBitmap)
+        if (localResult.disease == "No es cacao") {
+            photoFile.delete()
+            val rejectedEntity = DiagnosisEntity(
+                id = UUID.randomUUID().toString(),
+                disease = localResult.disease,
+                scientificName = localResult.scientificName,
+                certainty = localResult.certainty,
+                severity = localResult.severity,
+                photoPath = "",
+                latitude = latitude,
+                longitude = longitude,
+                farmerName = farmerName,
+                farmName = farmName,
+                treatment = localResult.treatment,
+                isSynced = false,
+                createdAt = System.currentTimeMillis()
+            )
+            return@withContext AnalysisOutcome(
+                entity = rejectedEntity,
+                usedCloudAi = false,
+                rejectedNotCocoa = true
+            )
+        }
+
         val localEntity = DiagnosisEntity(
             id = UUID.randomUUID().toString(),
             disease = localResult.disease,

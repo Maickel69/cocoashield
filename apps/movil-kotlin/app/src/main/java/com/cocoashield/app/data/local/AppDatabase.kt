@@ -25,7 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)
-                            db.execSQL("DELETE FROM diagnosticos WHERE id LIKE 'sample-%' OR photoPath LIKE 'sample_%'")
+                            db.execSQL("DELETE FROM diagnosticos WHERE id LIKE 'sample-%' OR photoPath LIKE 'sample_%' OR disease = 'No es cacao'")
                         }
                     })
                     .fallbackToDestructiveMigration()

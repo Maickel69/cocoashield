@@ -421,6 +421,21 @@ app.post('/api/predict', (req, res) => {
     if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
 
     // Registrar caso en la base de datos
+    if (result.diagnosis === 'No es cacao') {
+      console.log(`[API] Imagen rechazada (No es cacao) — no se registra en BD.`);
+      return res.status(200).json({
+        success: true,
+        rejected: true,
+        caseData: {
+          diagnosis: 'No es cacao',
+          confidence: result.confidence,
+          severity: 'No aplica'
+        },
+        details: result.details,
+        model: result.model
+      });
+    }
+
     const cases = readDb();
     
     let maxNum = 0;
